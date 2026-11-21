@@ -1,0 +1,56 @@
+:root {
+  /* Backgrounds */
+  --v-bg: #131314;
+  --v-surface: #1E1F20;
+  --v-surface-high: #282A2C;
+  --v-surface-highest: #333537;
+
+  /* Text */
+  --v-text-primary: #E3E3E3;
+  --v-text-secondary: #C4C7C5;
+  --v-text-muted: #8E918F;
+
+  /* Outlines */
+  --v-outline: #444746;
+
+  /* Semantic */
+  --v-blue: #4285F4;
+  --v-green: #34A853;
+  --v-yellow: #FBBC04;
+  --v-red: #EA4335;
+
+  /* Accent gradient */
+  --v-accent-gradient: linear-gradient(90deg, #4285F4, #9B72CB, #D96570);
+
+  /* Radii */
+  --v-radius-card: 16px;
+  --v-radius-card-lg: 20px;
+  --v-radius-pill: 28px;
+  --v-radius-bubble: 24px;
+  --v-radius-chip: 9999px;
+
+  /* Typography */
+  --v-font-family: "Google Sans", "Google Sans Text", "Inter", "Roboto", system-ui, sans-serif;
+
+  /* Transitions */
+  --v-transition: 150ms ease;
+  --v-transition-slow: 200ms ease;
+
+  /* Sizing */
+  --v-sidebar-collapsed: 68px;
+  --v-sidebar-expanded: 280px;
+  --v-chat-max-width: 760px;
+  --v-message-max-width: 70%;
+}
+
+/* Light theme override (optional) */
+[data-theme="light"] {
+  --v-bg: #FFFFFF;
+  --v-surface: #F0F4F9;
+  --v-surface-high: #E8EAED;
+  --v-surface-highest: #DFE1E5;
+  --v-text-primary: #1F1F1F;
+  --v-text-secondary: #444746;
+  --v-text-muted: #70757A;
+  --v-outline: #C4C7C5;
+}

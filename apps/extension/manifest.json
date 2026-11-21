@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Verdict - AI Shopping Verification",
+  "version": "0.1.0",
+  "description": "Verify products before you buy. AI-powered claims checking, review analysis, and trust scores.",
+  "permissions": [
+    "sidePanel",
+    "contextMenus",
+    "activeTab",
+    "storage",
+    "identity",
+    "scripting",
+    "alarms"
+  ],
+  "action": {
+    "default_title": "Verdict"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "src/background.ts",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["src/contentScript.ts"]
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'self'"
+  }
+}

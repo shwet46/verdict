@@ -1,0 +1,23 @@
+{
+  "name": "verdict",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI shopping verification chatbot - #BuildHybridAI 2026",
+  "license": "Apache-2.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @verdict/web dev",
+    "dev:ext": "pnpm --filter @verdict/extension dev",
+    "build": "pnpm -r build",
+    "build:web": "pnpm --filter @verdict/web build",
+    "build:ext": "pnpm --filter @verdict/extension build",
+    "build:functions": "pnpm --filter @verdict/functions build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "clean": "pnpm -r clean"
+  },
+  "engines": {
+    "node": ">=20",
+    "pnpm": ">=9"
+  }
+}

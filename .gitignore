@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+*.log
+.turbo
+.vite
+.firebase/
+*.tsbuildinfo
+coverage/
+.agents
+skills-lock.json

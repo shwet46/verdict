@@ -1,0 +1,45 @@
+{
+  "conditions": [],
+  "parameters": {
+    "ai_cloud_model": {
+      "defaultValue": {
+        "value": "gemini-3.8-flash"
+      },
+      "description": "Cloud model name for AI Logic"
+    },
+    "ai_token_threshold": {
+      "defaultValue": {
+        "value": "1000"
+      },
+      "description": "Token threshold for on-device vs cloud routing"
+    },
+    "force_cloud_for_images": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Force cloud inference for image analysis"
+    },
+    "enable_search_grounding": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "description": "Enable Google Search grounding for discovery"
+    },
+    "board_item_limit_on_device": {
+      "defaultValue": {
+        "value": "10"
+      },
+      "description": "Max board items for on-device board Q&A"
+    },
+    "trending_categories": {
+      "defaultValue": {
+        "value": "[\"Jewelry & Accessories\",\"Sneakers & Footwear\",\"Skincare & Beauty\",\"Tech & Gadgets\",\"Home & Furniture\",\"Apparel\",\"Fitness\"]"
+      },
+      "description": "Interest categories for trending feed"
+    }
+  },
+  "parameterGroups": {},
+  "version": {
+    "description": "Initial Verdict config"
+  }
+}
