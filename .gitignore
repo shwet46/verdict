@@ -10,3 +10,4 @@ dist/
 coverage/
 .agents
 skills-lock.json
+gcloud-service-account.json
