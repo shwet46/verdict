@@ -19,11 +19,10 @@ export function ComparisonModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
       <div
-        className="w-full max-w-5xl max-h-[90vh] rounded-3xl overflow-hidden flex flex-col border border-[var(--v-outline)]30 shadow-2xl"
-        style={{ backgroundColor: 'var(--v-surface)' }}
+        className="w-full max-w-5xl max-h-[90vh] rounded-3xl overflow-hidden flex flex-col border border-[#282A2C] shadow-2xl bg-[#1E1F20]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-[var(--v-outline)]20">
+        <div className="flex items-center justify-between p-5 border-b border-[#282A2C]">
           <div>
             <h2 className="text-lg font-bold text-[var(--v-text-primary)]">
               Product Comparison Table
@@ -44,7 +43,7 @@ export function ComparisonModal({
 
         {/* Scrollable Comparison Grid */}
         <div className="flex-1 overflow-auto p-5">
-          <div className="min-w-[600px] grid grid-cols-1 divide-y divide-[var(--v-outline)]15">
+          <div className="min-w-[600px] grid grid-cols-1 divide-y divide-[#282A2C]">
             {/* Row 1: Product Header & Image */}
             <div
               className="grid gap-4 pb-4"
@@ -68,7 +67,7 @@ export function ComparisonModal({
                   <img
                     src={p.listing.imageUrl}
                     alt={p.listing.title}
-                    className="w-full h-32 object-cover rounded-xl border border-[var(--v-outline)]20"
+                    className="w-full h-32 object-cover rounded-xl border border-[#282A2C]"
                   />
                   <div className="font-semibold text-xs text-[var(--v-text-primary)] line-clamp-2">
                     {p.listing.title}

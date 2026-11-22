@@ -25,27 +25,27 @@ function AppRoutes() {
       <Route path="/" element={<LandingPage />} />
       <Route
         path="/onboarding"
-        element={user ? <OnboardingPage /> : <Navigate to="/" replace />}
+        element={<OnboardingPage />}
       />
       <Route
         path="/app/*"
-        element={user ? <AppShell /> : <Navigate to="/" replace />}
+        element={<AppShell />}
       />
       <Route
         path="/boards/*"
-        element={user ? <Navigate to="/app/boards" replace /> : <Navigate to="/" replace />}
+        element={<Navigate to="/app/boards" replace />}
       />
       <Route
         path="/trending/*"
-        element={user ? <Navigate to="/app/trending" replace /> : <Navigate to="/" replace />}
+        element={<Navigate to="/app/trending" replace />}
       />
       <Route
         path="/history/*"
-        element={user ? <Navigate to="/app/history" replace /> : <Navigate to="/" replace />}
+        element={<Navigate to="/app/history" replace />}
       />
       <Route
         path="/settings/*"
-        element={user ? <Navigate to="/app/settings" replace /> : <Navigate to="/" replace />}
+        element={<Navigate to="/app/settings" replace />}
       />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

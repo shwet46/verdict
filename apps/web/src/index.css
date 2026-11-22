@@ -1,19 +1,24 @@
-@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400..900;1,400..900&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..700;1,300..700&family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
 @import "@verdict/ui/tokens.css";
 
 :root {
-  --v-font-playfair: "Playfair Display", Georgia, "Times New Roman", serif;
+  --v-font-cormorant: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --v-font-sans: "Google Sans", "Google Sans Text", "Inter", "Roboto", system-ui, sans-serif;
 }
 
+.font-cormorant {
+  font-family: var(--v-font-cormorant);
+}
+
+/* Compatibility alias for existing serif utility usage */
 .font-playfair {
-  font-family: var(--v-font-playfair);
+  font-family: var(--v-font-cormorant);
 }
 
 /* Fallback aliases */
 .font-instrument-serif {
-  font-family: var(--v-font-playfair);
+  font-family: var(--v-font-cormorant);
 }
 
 .font-instrument-sans {
@@ -164,10 +169,23 @@ html.lenis, html.lenis body {
   pointer-events: none;
 }
 
+/* Prevent white borders - enforce dark grey Gemini borders globally */
+*, ::before, ::after {
+  border-color: #282A2C;
+}
+
 /* Focus ring */
 *:focus-visible {
-  outline: 2px solid var(--v-blue);
-  outline-offset: 2px;
+  outline: 1px solid var(--v-blue);
+  outline-offset: 1px;
+}
+
+.chat-input-textarea:focus-visible,
+.chat-input-textarea:focus {
+  outline: none !important;
+  outline-offset: 0;
+  box-shadow: none !important;
+  border: 0;
 }
 
 /* Scrollbar */

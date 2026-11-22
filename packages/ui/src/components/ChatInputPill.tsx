@@ -1,12 +1,12 @@
-import React, { useRef, useState } from 'react';
+import React, { useRef, useState, useEffect } from 'react';
 import {
   MdAddPhotoAlternate,
   MdSend,
   MdStopCircle,
+  MdAutoAwesome,
   MdMemory,
   MdCloudQueue,
   MdClose,
-  MdTune,
 } from 'react-icons/md';
 import type { RoutingPreference } from '@verdict/core';
 
@@ -22,6 +22,7 @@ interface ChatInputPillProps {
   onRoutingChange?: (pref: RoutingPreference) => void;
   placeholder?: string;
   disabled?: boolean;
+  className?: string;
 }
 
 export function ChatInputPill({
@@ -30,18 +31,35 @@ export function ChatInputPill({
   isLoading = false,
   routingPref = 'auto',
   onRoutingChange,
-  placeholder = 'Describe a product, paste specs, or upload a picture...',
+  placeholder = 'Describe what you want to buy, paste a link, or attach a product photo...',
   disabled = false,
+  className = '',
 }: ChatInputPillProps) {
   const [text, setText] = useState('');
-  const [imagePreview, setImagePreview] = useState<{ base64: string; mimeType: string; url: string } | null>(null);
-  const [showModeMenu, setShowModeMenu] = useState(false);
+  const [imagePreview, setImagePreview] = useState<{
+    base64: string;
+    mimeType: string;
+    url: string;
+    name: string;
+  } | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Auto-resize textarea height as user types
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${Math.min(
+        Math.max(textareaRef.current.scrollHeight, 40),
+        160,
+      )}px`;
+    }
+  }, [text]);
 
+  const processFile = (file: File) => {
+    if (!file.type.startsWith('image/')) return;
     const reader = new FileReader();
     reader.onload = () => {
       const result = reader.result as string;
@@ -50,11 +68,40 @@ export function ChatInputPill({
         base64,
         mimeType: file.type || 'image/jpeg',
         url: result,
+        name: file.name,
       });
     };
     reader.readAsDataURL(file);
-    // Reset input so same file can be re-selected
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    processFile(file);
     e.target.value = '';
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    const file = e.dataTransfer.files?.[0];
+    if (file) {
+      processFile(file);
+    }
   };
 
   const removeImage = () => {
@@ -66,11 +113,16 @@ export function ChatInputPill({
 
     onSendMessage(
       text.trim(),
-      imagePreview ? { base64: imagePreview.base64, mimeType: imagePreview.mimeType } : undefined,
+      imagePreview
+        ? { base64: imagePreview.base64, mimeType: imagePreview.mimeType }
+        : undefined,
       routingPref,
     );
     setText('');
     setImagePreview(null);
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+    }
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -80,39 +132,22 @@ export function ChatInputPill({
     }
   };
 
-  const modeIcons = {
-    auto: MdTune,
-    'on-device': MdMemory,
-    cloud: MdCloudQueue,
-  };
-  const ModeIcon = modeIcons[routingPref] || MdTune;
+  const hasContent = Boolean(text.trim() || imagePreview);
 
   return (
-    <div className="w-full max-w-[760px] mx-auto px-4 pb-4 pt-6 bg-gradient-to-t from-[var(--v-bg)] via-[var(--v-bg)] to-transparent">
-      {/* Attached image preview */}
-      {imagePreview && (
-        <div className="mb-2 inline-flex items-center gap-2 p-1.5 pl-2 pr-3 rounded-xl bg-[var(--v-surface-high)] border border-[var(--v-outline)]30">
-          <img
-            src={imagePreview.url}
-            alt="Attached preview"
-            className="w-10 h-10 object-cover rounded-lg"
-          />
-          <span className="text-xs text-[var(--v-text-secondary)] font-medium">Image attached</span>
-          <button
-            type="button"
-            onClick={removeImage}
-            className="p-1 rounded-full hover:bg-[var(--v-surface-highest)] text-[var(--v-text-muted)] hover:text-[var(--v-text-primary)]"
-            title="Remove image"
-          >
-            <MdClose size={16} />
-          </button>
-        </div>
-      )}
-
-      {/* Floating Pill Container */}
+    <div
+      className={`mx-auto w-full max-w-[860px] px-3 pb-4 pt-1 select-none sm:px-4 sm:pb-5 ${className}`}
+    >
+      {/* Floating Gemini-style Input Container */}
       <div
-        className="flex items-end gap-2 p-2 pl-3 rounded-[28px] transition-shadow shadow-lg border border-[var(--v-outline)]25 focus-within:border-[var(--v-outline)] focus-within:shadow-[0_0_0_1px_var(--v-outline)]"
-        style={{ backgroundColor: 'var(--v-surface)' }}
+        onDragOver={handleDragOver}
+        onDragLeave={handleDragLeave}
+        onDrop={handleDrop}
+        className={`relative rounded-[22px] border bg-[#1E1F20] transition-all duration-200 shadow-lg shadow-black/20 ${
+          isDragging
+            ? 'border-[#4285F4] bg-[#282A2C]/80 ring-2 ring-[#4285F4]/30'
+            : 'border-[#282A2C]'
+        }`}
       >
         {/* Hidden File Input */}
         <input
@@ -123,101 +158,147 @@ export function ChatInputPill({
           onChange={handleImageUpload}
         />
 
-        {/* Upload Image Button */}
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="p-2 rounded-full hover:bg-[var(--v-surface-high)] text-[var(--v-text-secondary)] hover:text-[var(--v-text-primary)] transition-colors shrink-0 mb-0.5"
-          title="Upload product image"
-          disabled={disabled}
-        >
-          <MdAddPhotoAlternate size={22} />
-        </button>
+        {/* Attached Image Thumbnail Chip (inside box, above text) */}
+        {imagePreview && (
+          <div className="px-5 pt-3 pb-0">
+            <div className="inline-flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-xl bg-[#131314] border border-[#282A2C] text-xs text-[#E3E3E3]">
+              <img
+                src={imagePreview.url}
+                alt="Preview"
+                className="w-7 h-7 rounded-lg object-cover border border-[#282A2C]"
+              />
+              <span className="truncate max-w-[180px] sm:max-w-xs text-xs text-[#E3E3E3]">
+                {imagePreview.name}
+              </span>
+              <button
+                type="button"
+                onClick={removeImage}
+                className="p-1 rounded-full text-[#8E918F] hover:text-[#E3E3E3] hover:bg-[#282A2C] transition-colors cursor-pointer"
+                title="Remove photo"
+              >
+                <MdClose size={14} />
+              </button>
+            </div>
+          </div>
+        )}
 
-        {/* Text Area */}
-        <textarea
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          rows={1}
-          disabled={disabled}
-          className="flex-1 bg-transparent border-0 outline-none resize-none text-sm text-[var(--v-text-primary)] placeholder-[var(--v-text-muted)] py-2 max-h-36 overflow-y-auto leading-relaxed"
-          style={{ minHeight: '38px' }}
-        />
+        {/* Main Textarea */}
+        <div className="px-4 pb-1 pt-2.5 sm:px-5">
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder}
+            rows={1}
+            disabled={disabled}
+            className="chat-input-textarea block min-h-[40px] max-h-40 w-full resize-none overflow-y-auto border-0 bg-transparent py-1.5 text-sm leading-6 text-[#E3E3E3] outline-none placeholder:text-[#8E918F]"
+          />
+        </div>
 
-        {/* Right side controls: Mode Selector + Action Button */}
-        <div className="flex items-center gap-1 shrink-0 mb-0.5 relative">
-          {/* Mode Selector Toggle */}
-          <div className="relative">
+        {/* Bottom Action Row: Photo + All 3 Mode Pills + Send Button */}
+        <div className="flex min-h-[44px] items-center justify-between gap-2 px-2.5 pb-2 pt-0.5 sm:px-3">
+          {/* Left Toolbar: Photo Button + 3 Routing Mode Pills */}
+          <div className="flex min-w-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:gap-1.5">
+            {/* Photo Button with Camera Icon & Label */}
             <button
               type="button"
-              onClick={() => setShowModeMenu(!showModeMenu)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium hover:bg-[var(--v-surface-high)] text-[var(--v-text-secondary)] transition-colors"
-              title={`Inference mode: ${routingPref}`}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-normal text-[#C4C7C5] transition-colors hover:bg-[#282A2C] hover:text-[#E3E3E3] cursor-pointer"
+              title="Add product photo or screenshot"
+              disabled={disabled}
             >
-              <ModeIcon size={16} />
-              <span className="capitalize hidden sm:inline">{routingPref}</span>
+              <MdAddPhotoAlternate size={17} className="shrink-0 text-[#8E918F]" />
+              <span>Photo</span>
             </button>
 
-            {/* Dropdown Menu */}
-            {showModeMenu && (
-              <div
-                className="absolute bottom-full right-0 mb-2 py-1.5 w-36 rounded-2xl shadow-xl border border-[var(--v-outline)]25 z-50 overflow-hidden"
-                style={{ backgroundColor: 'var(--v-surface-high)' }}
-              >
-                {(['auto', 'on-device', 'cloud'] as RoutingPreference[]).map((mode) => (
-                  <button
-                    key={mode}
-                    type="button"
-                    onClick={() => {
-                      onRoutingChange?.(mode);
-                      setShowModeMenu(false);
-                    }}
-                    className={`flex items-center gap-2 w-full px-3 py-2 text-xs text-left transition-colors ${
-                      routingPref === mode
-                        ? 'bg-[var(--v-surface-highest)] text-[var(--v-blue)] font-semibold'
-                        : 'text-[var(--v-text-secondary)] hover:bg-[var(--v-surface-highest)] hover:text-[var(--v-text-primary)]'
-                    }`}
-                  >
-                    {mode === 'auto' && <MdTune size={16} />}
-                    {mode === 'on-device' && <MdMemory size={16} />}
-                    {mode === 'cloud' && <MdCloudQueue size={16} />}
-                    <span className="capitalize">{mode}</span>
-                  </button>
-                ))}
-              </div>
-            )}
+            {/* Mode 1: Auto */}
+            <button
+              type="button"
+              onClick={() => onRoutingChange?.('auto')}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-normal transition-colors cursor-pointer ${
+                routingPref === 'auto'
+                  ? 'bg-[#282A2C] text-[#E3E3E3] border border-[#3C4043]'
+                  : 'text-[#8E918F] hover:text-[#C4C7C5] hover:bg-[#282A2C]/60 border border-transparent'
+              }`}
+              title="Auto: Gemini Nano on-device with Cloud fallback"
+            >
+              <MdAutoAwesome
+                size={14}
+                className={routingPref === 'auto' ? 'text-[#8AB4F8]' : 'text-[#8E918F]'}
+              />
+              <span>Auto</span>
+            </button>
+
+            {/* Mode 2: On-device */}
+            <button
+              type="button"
+              onClick={() => onRoutingChange?.('on-device')}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-normal transition-colors cursor-pointer ${
+                routingPref === 'on-device'
+                  ? 'bg-[#282A2C] text-[#81C995] border border-[#3C4043]'
+                  : 'text-[#8E918F] hover:text-[#C4C7C5] hover:bg-[#282A2C]/60 border border-transparent'
+              }`}
+              title="On-device: Gemini Nano local inference"
+            >
+              <MdMemory
+                size={15}
+                className={routingPref === 'on-device' ? 'text-[#81C995]' : 'text-[#8E918F]'}
+              />
+              <span>On-device</span>
+            </button>
+
+            {/* Mode 3: Cloud */}
+            <button
+              type="button"
+              onClick={() => onRoutingChange?.('cloud')}
+              className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-normal transition-colors cursor-pointer ${
+                routingPref === 'cloud'
+                  ? 'bg-[#282A2C] text-[#C58AF9] border border-[#3C4043]'
+                  : 'text-[#8E918F] hover:text-[#C4C7C5] hover:bg-[#282A2C]/60 border border-transparent'
+              }`}
+              title="Cloud: Gemini 2.5 Flash with Search Grounding"
+            >
+              <MdCloudQueue
+                size={15}
+                className={routingPref === 'cloud' ? 'text-[#C58AF9]' : 'text-[#8E918F]'}
+              />
+              <span>Cloud</span>
+            </button>
           </div>
 
-          {/* Send or Stop Button */}
+          {/* Right: Circular Send / Stop Button */}
           {isLoading ? (
             <button
               type="button"
               onClick={onStop}
-              className="p-2 rounded-full hover:bg-[var(--v-red)]20 text-[var(--v-red)] transition-colors"
-              title="Stop generating"
+              className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-[#EA4335]/20 text-[#EA4335] hover:bg-[#EA4335]/30 transition-colors cursor-pointer"
+              title="Stop generation"
             >
-              <MdStopCircle size={26} />
+              <MdStopCircle size={20} />
             </button>
           ) : (
             <button
               type="button"
               onClick={handleSend}
-              disabled={(!text.trim() && !imagePreview) || disabled}
-              className="p-2 rounded-full bg-[var(--v-blue)] text-white hover:opacity-90 transition-opacity disabled:opacity-40 disabled:hover:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+              disabled={!hasContent || disabled}
+              className={`flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition-all duration-150 cursor-pointer ${
+                hasContent && !disabled
+                  ? 'bg-[#333537] text-white hover:bg-[#3C4043] shadow active:scale-95'
+                  : 'bg-[#282A2C] text-[#8E918F]/50 hover:text-[#8E918F]'
+              }`}
               title="Send message"
             >
-              <MdSend size={18} />
+              <MdSend size={17} />
             </button>
           )}
         </div>
       </div>
 
-      {/* Bottom Disclaimer */}
-      <div className="text-[11px] text-center text-[var(--v-text-muted)] mt-2">
-        Verdict verifies seller claims and summarizes independent reviews using Firebase AI Logic.
-      </div>
+      {/* Centered Gemini-style Disclaimer */}
+      <p className="text-[11px] text-center text-[#8E918F] mt-2.5 font-normal tracking-tight px-2">
+        Verdict verifies product claims against cited evidence. Always check final seller checkout totals.
+      </p>
     </div>
   );
 }

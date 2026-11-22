@@ -9,9 +9,8 @@ import {
   MdCompareArrows,
   MdExpandMore,
   MdExpandLess,
-  MdThumbUp,
-  MdThumbDown,
-  MdReportProblem,
+  MdBookmark,
+  MdOpenInNew,
 } from 'react-icons/md';
 import { VerdictBadge } from './VerdictBadge';
 import type { ProductVerdict } from '@verdict/core';
@@ -31,13 +30,10 @@ export function VerdictCard({
   onCompare,
   isSaved = false,
   isCompared = false,
-  className,
+  className = '',
 }: VerdictCardProps) {
-  const [showDetails, setShowDetails] = useState(false);
-  const [showReviews, setShowReviews] = useState(false);
-
+  const [showBreakdown, setShowBreakdown] = useState(false);
   const { listing, claims, reviewSummary, trustScore, totalCost, overBudget, rationale } = verdict;
-
   const trustColor =
     trustScore.score >= 80
       ? 'var(--v-green)'
@@ -46,290 +42,156 @@ export function VerdictCard({
       : 'var(--v-red)';
 
   return (
-    <div
-      className={`rounded-2xl border border-[var(--v-outline)]25 overflow-hidden transition-all duration-200 hover:border-[var(--v-outline)]40 shadow-sm ${className || ''}`}
-      style={{ backgroundColor: 'var(--v-surface)' }}
-    >
-      {/* Top Header: Image + Basic Info + Verdict Badge */}
-      <div className="p-4 sm:p-5 flex flex-col sm:flex-row gap-4">
-        {/* Product Image */}
-        <div className="relative shrink-0 w-full sm:w-36 h-36 rounded-xl overflow-hidden bg-[var(--v-surface-high)] border border-[var(--v-outline)]15">
-          <img
-            src={listing.imageUrl}
-            alt={listing.title}
-            className="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
-            loading="lazy"
-          />
-          {overBudget && (
-            <span
-              className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-semibold text-white shadow"
-              style={{ backgroundColor: 'var(--v-yellow)' }}
-            >
-              Over budget
-            </span>
-          )}
-        </div>
+    <article className={`overflow-hidden rounded-[18px] border border-[#282A2C] bg-[#1E1F20] ${className}`}>
+      <div className="px-4 py-4 sm:px-5 sm:py-5">
+        <div className="flex items-start gap-3.5">
+          <div className="relative w-[68px] h-[68px] shrink-0 overflow-hidden rounded-xl border border-[#282A2C] bg-[#131314]">
+            <img src={listing.imageUrl} alt={listing.title} className="h-full w-full object-cover" loading="lazy" />
+          </div>
 
-        {/* Info Column */}
-        <div className="flex-1 min-w-0 flex flex-col justify-between">
-          <div>
-            <div className="flex items-start justify-between gap-2 mb-1.5">
+          <div className="min-w-0 flex-1">
+            <div className="mb-1.5 flex items-center gap-2 text-xs">
+              <a href={listing.url} target="_blank" rel="noopener noreferrer" className="text-[#4285F4] hover:underline">
+                {listing.seller}
+              </a>
+              <span className="text-[#8E918F]">•</span>
+              <span className="truncate text-[#C4C7C5]">{listing.sellerDomain}</span>
+            </div>
+            <div className="flex items-start justify-between gap-3">
               <a
                 href={listing.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="font-semibold text-base text-[var(--v-text-primary)] hover:text-[var(--v-blue)] transition-colors line-clamp-2"
+                className="line-clamp-2 text-[15px] font-semibold leading-snug text-[#E3E3E3] hover:text-[#8AB4F8] sm:text-base"
               >
                 {listing.title}
               </a>
               <VerdictBadge verdict={verdict.verdict} className="shrink-0" />
             </div>
-
-            {/* Seller & Pricing Info */}
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--v-text-secondary)] mb-2">
-              <a
-                href={listing.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 font-medium hover:text-[var(--v-blue)]"
-              >
-                <span>{listing.seller}</span>
-                <span className="text-[var(--v-text-muted)]">({listing.sellerDomain})</span>
-                <MdLaunch size={11} className="opacity-70" />
-              </a>
-              <span className="text-[var(--v-text-muted)]">•</span>
-              <span className="font-bold text-sm text-[var(--v-text-primary)]">
-                ${listing.price.toFixed(2)} {listing.currency}
+            <p className="mt-2 text-xs leading-relaxed text-[#C4C7C5] sm:text-[13px]">{rationale}</p>
+            {overBudget && (
+              <span className="mt-2 inline-flex rounded-full bg-[#FBBC04]/10 px-2 py-0.5 text-[10px] font-semibold text-[#FBBC04]">
+                Over budget
               </span>
-              <span className="text-[var(--v-text-muted)]">•</span>
-              <span>{listing.shipping}</span>
-            </div>
-
-            {/* 1-Sentence Adjudication Rationale */}
-            <p className="text-xs text-[var(--v-text-secondary)] leading-relaxed italic border-l-2 border-[var(--v-blue)] pl-2.5 py-0.5 mb-2">
-              &ldquo;{rationale}&rdquo;
-            </p>
-          </div>
-
-          {/* Quick Metrics Bar: Calculated Total + Trust Score Progress */}
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--v-outline)]15">
-            <div className="text-xs">
-              <span className="text-[var(--v-text-muted)]">Total Cost: </span>
-              <span className="font-semibold text-[var(--v-text-primary)]">
-                ${totalCost.toFixed(2)}
-              </span>
-              <span className="text-[10px] text-[var(--v-text-muted)] ml-1">({listing.returnPolicy})</span>
-            </div>
-
-            {/* Trust Score Progress */}
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] text-[var(--v-text-muted)]">Trust Score:</span>
-              <div className="w-20 h-2 rounded-full bg-[var(--v-surface-highest)] overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${trustScore.score}%`, backgroundColor: trustColor }}
-                />
-              </div>
-              <span className="text-xs font-bold" style={{ color: trustColor }}>
-                {trustScore.score}
-              </span>
-            </div>
+            )}
           </div>
         </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] text-[#8E918F] sm:text-xs">
+          <span>Item: <b className="text-[#C4C7C5]">${listing.price.toFixed(2)} {listing.currency}</b></span>
+          <span>Shipping: <b className="text-[#C4C7C5]">{listing.shipping}</b></span>
+          <span>Total: <b className="text-[#E3E3E3]">${totalCost.toFixed(2)}</b></span>
+          <span>Returns: <b className="text-[#C4C7C5]">{listing.returnPolicy}</b></span>
+        </div>
+
+        <div className="mt-5 flex items-center justify-between gap-3">
+          <span className="text-xs font-semibold text-[#C4C7C5]">Claim vs. Evidence Check</span>
+          <span className="text-xs text-[#8E918F]">Fit {trustScore.score}%</span>
+        </div>
+
+        <div className="mt-3 grid grid-cols-2 gap-3 pb-1 text-[11px] text-[#8E918F] sm:grid-cols-4">
+          <span>Requirement</span>
+          <span>Listing Claim</span>
+          <span className="hidden sm:block">Evidence Found</span>
+          <span className="hidden text-right sm:block">Source</span>
+        </div>
+
+        <div className="border-t border-[#282A2C]">
+          {claims.slice(0, 4).map((claim, idx) => (
+            <div key={idx} className="grid grid-cols-1 gap-2 border-b border-[#282A2C] py-3 text-xs sm:grid-cols-4 sm:gap-3">
+              <div className="flex items-center gap-2 font-medium text-[#E3E3E3]">
+                {claim.status === 'pass' ? (
+                  <MdCheckCircle size={16} className="shrink-0 text-[#34A853]" />
+                ) : claim.status === 'warning' ? (
+                  <MdWarning size={16} className="shrink-0 text-[#FBBC04]" />
+                ) : (
+                  <MdCancel size={16} className="shrink-0 text-[#EA4335]" />
+                )}
+                <span>{claim.requirement}</span>
+              </div>
+              <span className="text-[#C4C7C5]">{claim.claim}</span>
+              <span className="text-[#C4C7C5]">{claim.evidence}</span>
+              <div className="sm:text-right">
+                {claim.sourceUrl ? (
+                  <a href={claim.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-[#8AB4F8]">
+                    Source <MdLaunch size={11} />
+                  </a>
+                ) : (
+                  <span className="text-[#8E918F]">Verified</span>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-4 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="h-2 w-2 shrink-0 rounded-sm bg-[#4285F4]" />
+            <span className="text-xs text-[#C4C7C5]">Trust score</span>
+            <b className="text-xs" style={{ color: trustColor }}>{trustScore.score}/100</b>
+            <div className="hidden h-1.5 w-32 overflow-hidden rounded-full bg-[#282A2C] sm:block">
+              <div className="h-full rounded-full" style={{ width: `${trustScore.score}%`, backgroundColor: trustColor }} />
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowBreakdown(!showBreakdown)}
+            className="inline-flex items-center gap-1 text-xs text-[#C4C7C5] hover:text-white"
+          >
+            {showBreakdown ? 'Hide review breakdown' : 'Review breakdown'}
+            {showBreakdown ? <MdExpandLess size={15} /> : <MdExpandMore size={15} />}
+          </button>
+        </div>
+
+        {showBreakdown && (
+          <div className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <div className="font-semibold text-[#34A853]">Top positives</div>
+              {reviewSummary.topPros.slice(0, 3).map((item, i) => <p key={i} className="text-[#C4C7C5]">• {item}</p>)}
+            </div>
+            <div className="space-y-1.5">
+              <div className="font-semibold text-[#FBBC04]">Top cautions</div>
+              {reviewSummary.topCons.slice(0, 3).map((item, i) => <p key={i} className="text-[#C4C7C5]">• {item}</p>)}
+            </div>
+            <div className="space-y-1.5">
+              <div className="font-semibold text-[#EA4335]">Recurring complaints</div>
+              {(reviewSummary.recurringComplaints.length ? reviewSummary.recurringComplaints : ['No recurring defect reports']).slice(0, 3).map((item, i) => <p key={i} className="text-[#C4C7C5]">• {item}</p>)}
+            </div>
+          </div>
+        )}
       </div>
 
-      {/* Action Bar */}
-      <div className="px-4 py-2.5 bg-[var(--v-surface-high)] flex items-center justify-between gap-2 text-xs border-t border-[var(--v-outline)]15">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setShowDetails(!showDetails)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-[var(--v-surface-highest)] text-[var(--v-text-secondary)] hover:text-[var(--v-text-primary)] transition-colors font-medium"
-          >
-            <span>Claims Check ({claims.length})</span>
-            {showDetails ? <MdExpandLess size={16} /> : <MdExpandMore size={16} />}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowReviews(!showReviews)}
-            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-[var(--v-surface-highest)] text-[var(--v-text-secondary)] hover:text-[var(--v-text-primary)] transition-colors font-medium"
-          >
-            <span>Reviews ({reviewSummary.sampleSize})</span>
-            {showReviews ? <MdExpandLess size={16} /> : <MdExpandMore size={16} />}
-          </button>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          {onCompare && (
-            <button
-              type="button"
-              onClick={() => onCompare(verdict)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                isCompared
-                  ? 'bg-[var(--v-blue)] text-white'
-                  : 'hover:bg-[var(--v-surface-highest)] text-[var(--v-text-secondary)] hover:text-[var(--v-text-primary)]'
-              }`}
-              title="Compare with other products"
-            >
-              <MdCompareArrows size={16} />
-              <span className="hidden sm:inline">Compare</span>
-            </button>
-          )}
-
+      <div className="flex items-center justify-between gap-2 border-t border-[#282A2C] bg-[#1A1A1C] px-4 py-3 text-xs sm:px-5">
+        <div className="flex items-center gap-2">
           {onSaveToBoard && (
             <button
               type="button"
               onClick={() => onSaveToBoard(verdict)}
-              className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
-                isSaved
-                  ? 'bg-[var(--v-green)] text-white'
-                  : 'bg-[var(--v-surface-highest)] hover:bg-[var(--v-blue)] text-[var(--v-text-primary)] hover:text-white'
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-medium transition-colors ${
+                isSaved ? 'bg-[#34A853] text-white' : 'bg-[#282A2C] text-[#C4C7C5] hover:text-white'
               }`}
-              title={isSaved ? 'Saved to board' : 'Save to board'}
             >
-              {isSaved ? <MdBookmarkAdded size={15} /> : <MdBookmarkAdd size={15} />}
-              <span>{isSaved ? 'Saved' : 'Save'}</span>
+              {isSaved ? <MdBookmarkAdded size={16} /> : <MdBookmark size={16} />}
+              {isSaved ? 'Saved to board' : 'Save to board'}
             </button>
           )}
+          <a href={listing.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-[#C4C7C5] hover:text-white">
+            Open listing <MdOpenInNew size={14} />
+          </a>
         </div>
+        {onCompare && (
+          <button
+            type="button"
+            onClick={() => onCompare(verdict)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-2 font-medium ${
+              isCompared ? 'bg-[#4285F4] text-white' : 'text-[#C4C7C5] hover:bg-[#282A2C] hover:text-white'
+            }`}
+          >
+            <MdCompareArrows size={16} />
+            <span className="hidden sm:inline">{isCompared ? 'Comparing' : 'Compare'}</span>
+          </button>
+        )}
       </div>
-
-      {/* Expandable Section 1: Claim-vs-Evidence Table */}
-      {showDetails && (
-        <div className="p-4 border-t border-[var(--v-outline)]15 bg-[var(--v-surface)] space-y-3">
-          <div className="text-xs font-semibold text-[var(--v-text-muted)] uppercase tracking-wider">
-            Requirement Claims vs. Verified Evidence
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-[var(--v-outline)]20 text-[var(--v-text-muted)]">
-                  <th className="pb-2 font-medium w-8">Status</th>
-                  <th className="pb-2 font-medium">Requirement</th>
-                  <th className="pb-2 font-medium">Seller Claim</th>
-                  <th className="pb-2 font-medium">Verified Evidence</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--v-outline)]15">
-                {claims.map((claim, idx) => {
-                  return (
-                    <tr key={idx} className="hover:bg-[var(--v-surface-high)] transition-colors">
-                      <td className="py-2.5 pr-2 align-top">
-                        {claim.status === 'pass' && (
-                          <MdCheckCircle size={16} className="text-[var(--v-green)]" title="Verified Pass" />
-                        )}
-                        {claim.status === 'warning' && (
-                          <MdWarning size={16} className="text-[var(--v-yellow)]" title="Unverified Warning" />
-                        )}
-                        {claim.status === 'fail' && (
-                          <MdCancel size={16} className="text-[var(--v-red)]" title="Failed Requirement" />
-                        )}
-                      </td>
-                      <td className="py-2.5 pr-3 align-top font-medium text-[var(--v-text-primary)]">
-                        {claim.requirement}
-                      </td>
-                      <td className="py-2.5 pr-3 align-top text-[var(--v-text-secondary)]">
-                        {claim.claim}
-                      </td>
-                      <td className="py-2.5 align-top text-[var(--v-text-secondary)]">
-                        <div>{claim.evidence}</div>
-                        {claim.sourceUrl && (
-                          <a
-                            href={claim.sourceUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-[10px] text-[var(--v-blue)] hover:underline mt-0.5"
-                          >
-                            <span>source</span>
-                            <MdLaunch size={9} />
-                          </a>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Trust Score Heuristics Explanation */}
-          <div className="p-3 rounded-xl bg-[var(--v-surface-high)] text-xs text-[var(--v-text-secondary)] space-y-1">
-            <div className="font-medium text-[var(--v-text-primary)]">
-              Trust Score Breakdown ({trustScore.score}/100)
-            </div>
-            <p className="text-[11px] leading-relaxed">{trustScore.explanation}</p>
-          </div>
-        </div>
-      )}
-
-      {/* Expandable Section 2: Review Summary */}
-      {showReviews && (
-        <div className="p-4 border-t border-[var(--v-outline)]15 bg-[var(--v-surface)] space-y-3">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-[var(--v-text-muted)] uppercase tracking-wider">
-              Aggregated Buyer Reviews ({reviewSummary.sampleSize} sample)
-            </span>
-            <div className="flex items-center gap-2 text-[11px] text-[var(--v-text-muted)]">
-              {Object.entries(reviewSummary.sourceBreakdown).map(([src, count]) => (
-                <span key={src} className="capitalize">
-                  {src}: {count}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {/* Top Pros */}
-            <div className="p-3 rounded-xl bg-[var(--v-surface-high)] space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--v-green)]">
-                <MdThumbUp size={14} />
-                <span>Top Positives</span>
-              </div>
-              <ul className="space-y-1 text-xs text-[var(--v-text-secondary)]">
-                {reviewSummary.topPros.map((pro, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <span className="text-[var(--v-green)]">•</span>
-                    <span>{pro}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Top Cons */}
-            <div className="p-3 rounded-xl bg-[var(--v-surface-high)] space-y-1.5">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[var(--v-yellow)]">
-                <MdThumbDown size={14} />
-                <span>Drawbacks & Caveats</span>
-              </div>
-              <ul className="space-y-1 text-xs text-[var(--v-text-secondary)]">
-                {reviewSummary.topCons.map((con, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <span className="text-[var(--v-yellow)]">•</span>
-                    <span>{con}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </div>
-
-          {/* Recurring Complaints if any */}
-          {reviewSummary.recurringComplaints.length > 0 && (
-            <div className="p-3 rounded-xl bg-[var(--v-red)]10 border border-[var(--v-red)]20 space-y-1 text-xs text-[var(--v-text-secondary)]">
-              <div className="flex items-center gap-1 text-[var(--v-red)] font-semibold">
-                <MdReportProblem size={14} />
-                <span>Recurring Defect Reports</span>
-              </div>
-              <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
-                {reviewSummary.recurringComplaints.map((c, i) => (
-                  <li key={i}>{c}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
+    </article>
   );
 }

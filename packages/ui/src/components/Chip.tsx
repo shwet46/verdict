@@ -29,11 +29,11 @@ export function Chip({
       className={clsx(
         'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm transition-colors',
         {
-          'bg-[var(--v-surface)] text-[var(--v-text-secondary)] hover:bg-[var(--v-surface-high)]':
+          'bg-[#1E1F20] text-[#C4C7C5] hover:bg-[#282A2C] hover:text-[#E3E3E3] border border-[#282A2C]':
             variant === 'default' && !selected,
-          'border border-[var(--v-outline)] text-[var(--v-text-secondary)] hover:bg-[var(--v-surface)]':
+          'border border-[#282A2C] text-[#C4C7C5] hover:bg-[#1E1F20] hover:text-[#E3E3E3]':
             variant === 'outlined' && !selected,
-          'bg-[var(--v-blue)] text-white': selected,
+          'bg-[#282A2C] text-[#E3E3E3] border border-[#3C4043]': selected,
         },
         className,
       )}

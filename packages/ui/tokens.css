@@ -1,23 +1,31 @@
 :root {
-  /* Backgrounds */
+  /* Gemini Canvas Backgrounds */
   --v-bg: #131314;
   --v-surface: #1E1F20;
   --v-surface-high: #282A2C;
   --v-surface-highest: #333537;
 
-  /* Text */
+  /* Text Colors */
   --v-text-primary: #E3E3E3;
   --v-text-secondary: #C4C7C5;
   --v-text-muted: #8E918F;
 
-  /* Outlines */
-  --v-outline: #444746;
+  /* Outlines & Borders */
+  --v-outline: #282A2C;
+  --v-outline-high: #3C4043;
+  --v-outline-focus: #444746;
 
-  /* Semantic */
+  /* Gemini Accent Colors */
   --v-blue: #4285F4;
+  --v-blue-accent: #8AB4F8;
   --v-green: #34A853;
+  --v-green-accent: #81C995;
   --v-yellow: #FBBC04;
+  --v-yellow-accent: #FDD663;
   --v-red: #EA4335;
+  --v-red-accent: #F28B82;
+  --v-purple: #9B72CB;
+  --v-purple-accent: #C58AF9;
 
   /* Accent gradient */
   --v-accent-gradient: linear-gradient(90deg, #4285F4, #9B72CB, #D96570);
@@ -43,7 +51,7 @@
   --v-message-max-width: 70%;
 }
 
-/* Light theme override (optional) */
+/* Light theme override (optional fallback) */
 [data-theme="light"] {
   --v-bg: #FFFFFF;
   --v-surface: #F0F4F9;
@@ -52,5 +60,7 @@
   --v-text-primary: #1F1F1F;
   --v-text-secondary: #444746;
   --v-text-muted: #70757A;
-  --v-outline: #C4C7C5;
+  --v-outline: #E0E2E5;
+  --v-outline-high: #C4C7C5;
+  --v-outline-focus: #4285F4;
 }

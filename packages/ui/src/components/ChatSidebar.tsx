@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   MdAdd,
   MdMenu,
-  MdDashboard,
+  MdGridView,
   MdTrendingUp,
   MdHistory,
   MdSettings,
+  MdExtension,
+  MdScience,
+  MdTune,
   MdDelete,
-  MdChatBubbleOutline,
+  MdLogout,
 } from 'react-icons/md';
 import { VerdictLogo } from './VerdictLogo';
 import type { Chat } from '@verdict/core';
@@ -20,143 +23,339 @@ interface ChatSidebarProps {
   onDeleteChat?: (chatId: string) => void;
   onNavigate: (route: string) => void;
   currentRoute?: string;
+  user?: {
+    displayName?: string | null;
+    email?: string | null;
+    photoURL?: string | null;
+  } | null;
+  onSignOut?: () => void;
+  onToggleHybrid?: () => void;
+  isHybridOnline?: boolean;
 }
 
 export function ChatSidebar({
-  chats,
+  chats = [],
   activeChatId,
   onSelectChat,
   onNewChat,
   onDeleteChat,
   onNavigate,
   currentRoute = '/app',
+  user,
+  onSignOut,
+  onToggleHybrid,
+  isHybridOnline = true,
 }: ChatSidebarProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [width, setWidth] = useState(260);
+  const [resizing, setResizing] = useState(false);
+  const sidebarRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!resizing) return;
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const nextWidth = Math.min(420, Math.max(220, event.clientX));
+      setWidth(nextWidth);
+    };
+    const handlePointerUp = () => setResizing(false);
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+  }, [resizing]);
+
+  // User display values matching Gemini reference screenshot
+  const userName = user?.displayName || 'Shweta';
+  const userEmail = user?.email || 'shwetabehera444@gmail.com';
+  const initial = userName.charAt(0).toUpperCase() || 'S';
+
+  const workspaceNavItems = [
+    { label: 'Boards', icon: MdGridView, route: '/app/boards' },
+    { label: 'History', icon: MdHistory, route: '/app/history' },
+    { label: 'Trending', icon: MdTrendingUp, route: '/app/trending' },
+    { label: 'Chrome Extension', icon: MdExtension, route: '/app/extension' },
+    { label: 'Test Suite', icon: MdScience, route: '/app/test-suite' },
+    { label: 'Preferences', icon: MdTune, route: '/app/settings#preferences' },
+    { label: 'Settings', icon: MdSettings, route: '/app/settings' },
+  ];
 
   return (
     <aside
-      className={`h-screen flex flex-col justify-between transition-all duration-200 z-30 select-none ${
-        collapsed ? 'w-[68px]' : 'w-[280px]'
+      ref={sidebarRef}
+      className={`relative z-30 flex h-screen shrink-0 select-none flex-col justify-between bg-[#131314] ${
+        resizing ? '' : 'transition-[width] duration-200'
       }`}
       style={{
-        backgroundColor: 'var(--v-surface)',
-        borderRight: '1px solid var(--v-outline)15',
+        width: collapsed ? 68 : width,
+        borderRight: '1px solid #1E1F20',
       }}
     >
-      {/* Top Header */}
+      {/* Top Header & New Chat Action */}
       <div className="p-3">
-        <div className="flex items-center justify-between mb-4 px-2">
-          <button
-            onClick={() => setCollapsed(!collapsed)}
-            className="p-2 rounded-full hover:bg-[var(--v-surface-high)] text-[var(--v-text-secondary)] transition-colors"
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-label="Toggle navigation"
-          >
-            <MdMenu size={22} />
-          </button>
-
-          {!collapsed && (
+        {/* Top Header Row */}
+        {!collapsed ? (
+          <div className="flex h-10 items-center justify-between px-2">
             <div
-              className="flex items-center gap-2 cursor-pointer"
-              onClick={() => onNavigate('/')}
+              className="flex items-center gap-2.5 cursor-pointer"
+              onClick={() => onNavigate('/app')}
             >
-              <VerdictLogo size={24} />
-              <span className="font-semibold text-base gradient-text tracking-tight">
+              <VerdictLogo size={22} />
+              <span className="font-semibold text-[15px] text-[#E3E3E3] tracking-tight">
                 Verdict
               </span>
             </div>
-          )}
-        </div>
 
-        {/* New Chat Button */}
-        <button
-          onClick={onNewChat}
-          className={`flex items-center gap-3 w-full py-2.5 px-3 rounded-full transition-colors text-sm font-medium ${
-            collapsed ? 'justify-center' : ''
-          }`}
-          style={{
-            backgroundColor: 'var(--v-surface-high)',
-            color: 'var(--v-text-primary)',
-          }}
-          title="New Chat"
-        >
-          <MdAdd size={20} />
-          {!collapsed && <span>New Chat</span>}
-        </button>
-      </div>
-
-      {/* Middle: Recent Chats List */}
-      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
-        {!collapsed && chats.length > 0 && (
-          <div className="text-xs font-semibold px-3 py-2 text-[var(--v-text-muted)] uppercase tracking-wider">
-            Recent
+            <button
+              type="button"
+              onClick={() => setCollapsed(true)}
+              className="p-1.5 rounded-full hover:bg-[#1E1F20] text-[#8E918F] hover:text-[#E3E3E3] transition-colors cursor-pointer"
+              title="Collapse sidebar"
+              aria-label="Collapse sidebar"
+            >
+              <MdMenu size={20} />
+            </button>
+          </div>
+        ) : (
+          <div className="flex justify-center pt-0.5">
+            <button
+              type="button"
+              onClick={() => setCollapsed(false)}
+              className="w-10 h-10 rounded-full flex items-center justify-center hover:bg-[#1E1F20] text-[#8E918F] hover:text-[#E3E3E3] transition-colors cursor-pointer"
+              title="Expand sidebar"
+              aria-label="Expand sidebar"
+            >
+              <MdMenu size={22} />
+            </button>
           </div>
         )}
 
-        {chats.map((chat) => {
-          const isActive = chat.id === activeChatId;
-          return (
-            <div
-              key={chat.id}
-              onClick={() => onSelectChat(chat.id)}
-              className={`group flex items-center justify-between px-3 py-2 rounded-xl cursor-pointer text-sm transition-colors ${
-                isActive
-                  ? 'bg-[var(--v-surface-highest)] text-[var(--v-text-primary)] font-medium'
-                  : 'text-[var(--v-text-secondary)] hover:bg-[var(--v-surface-high)] hover:text-[var(--v-text-primary)]'
-              } ${collapsed ? 'justify-center' : ''}`}
-              title={chat.title}
+        {/* Space Above the New Chat Button */}
+        <div className={collapsed ? 'mt-4 flex justify-center' : 'mt-4 px-1'}>
+          {!collapsed ? (
+            <button
+              type="button"
+              onClick={onNewChat}
+              className="flex h-10 w-full items-center gap-2.5 rounded-full border border-[#282A2C] bg-[#1E1F20] px-4 text-xs font-medium text-[#E3E3E3] transition-all hover:bg-[#282A2C] hover:border-[#3C4043] cursor-pointer shadow-sm"
+              title="New verification chat"
             >
-              <div className="flex items-center gap-2.5 truncate">
-                <MdChatBubbleOutline size={18} className="shrink-0 opacity-70" />
-                {!collapsed && <span className="truncate">{chat.title}</span>}
-              </div>
+              <MdAdd size={18} className="shrink-0 text-[#8AB4F8]" />
+              <span>New chat</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onNewChat}
+              className="w-10 h-10 rounded-full border border-[#282A2C] bg-[#1E1F20] flex items-center justify-center text-[#8AB4F8] hover:text-white hover:bg-[#282A2C] hover:border-[#3C4043] transition-all cursor-pointer shadow-sm"
+              title="New chat"
+            >
+              <MdAdd size={18} />
+            </button>
+          )}
+        </div>
+      </div>
 
-              {!collapsed && onDeleteChat && (
+      {/* Middle: Content depending on Collapsed / Expanded View */}
+      <div className="flex-1 overflow-y-auto px-2.5 py-1 space-y-4">
+        {!collapsed ? (
+          /* EXPANDED VIEW */
+          <>
+            {/* Recent Chats Section */}
+            {chats.length > 0 && (
+              <div className="space-y-1">
+                <div className="text-[11px] font-medium px-3.5 pt-1 pb-1 text-[#8E918F]">
+                  Recent
+                </div>
+                <div className="space-y-0.5">
+                  {chats.map((chat) => {
+                    const isActive = chat.id === activeChatId;
+                    return (
+                      <div
+                        key={chat.id}
+                        onClick={() => onSelectChat(chat.id)}
+                        className={`group flex items-center justify-between px-3.5 py-2 rounded-full cursor-pointer text-xs transition-colors ${
+                          isActive
+                            ? 'bg-[#282A2C] text-[#E3E3E3] font-normal'
+                            : 'text-[#C4C7C5] hover:bg-[#1E1F20] hover:text-[#E3E3E3]'
+                        }`}
+                        title={chat.title}
+                      >
+                        <span className="truncate max-w-[190px] leading-snug">
+                          {chat.title}
+                        </span>
+
+                        {onDeleteChat && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onDeleteChat(chat.id);
+                            }}
+                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-[#8E918F] hover:text-[#EA4335] transition-opacity cursor-pointer"
+                            title="Delete chat"
+                          >
+                            <MdDelete size={14} />
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Workspace Navigation Items */}
+            <div className="space-y-1">
+              <div className="text-[11px] font-medium px-3.5 pt-2 pb-1 text-[#8E918F]">
+                Workspace
+              </div>
+              <div className="space-y-0.5">
+                {workspaceNavItems.map((item) => {
+                  const isCurrent = currentRoute.startsWith(item.route);
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.label}
+                      type="button"
+                      onClick={() => onNavigate(item.route)}
+                      className={`flex items-center gap-3 w-full py-2 px-3.5 rounded-full text-xs transition-colors cursor-pointer ${
+                        isCurrent
+                          ? 'bg-[#282A2C] text-[#8AB4F8] font-medium'
+                          : 'text-[#C4C7C5] hover:bg-[#1E1F20] hover:text-[#E3E3E3]'
+                      }`}
+                      title={item.label}
+                    >
+                      <Icon size={18} className="shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        ) : (
+          /* COLLAPSED VIEW: Clean Centered Icon Rail */
+          <div className="space-y-2 pt-2">
+            {workspaceNavItems.map((item) => {
+              const isCurrent = currentRoute.startsWith(item.route);
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => onNavigate(item.route)}
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center transition-colors mx-auto cursor-pointer ${
+                    isCurrent
+                      ? 'bg-[#282A2C] text-[#8AB4F8]'
+                      : 'text-[#8E918F] hover:text-[#E3E3E3] hover:bg-[#1E1F20]'
+                  }`}
+                  title={item.label}
+                >
+                  <Icon size={20} />
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Section: Connection Status + User Account */}
+      <div className="p-3 border-t border-[#1E1F20] space-y-2">
+        {!collapsed ? (
+          /* Expanded Bottom */
+          <>
+            <div className="flex items-center justify-between px-2 text-xs">
+              <div className="flex items-center gap-2 text-[#8E918F]">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    isHybridOnline ? 'bg-[#34A853]' : 'bg-[#FBBC04]'
+                  }`}
+                />
+                <span>Online · Hybrid</span>
+              </div>
+              {onToggleHybrid && (
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDeleteChat(chat.id);
-                  }}
-                  className="opacity-0 group-hover:opacity-100 p-1 rounded hover:text-[var(--v-red)] transition-opacity"
-                  title="Delete chat"
+                  onClick={onToggleHybrid}
+                  className="text-xs text-[#8AB4F8] hover:underline cursor-pointer"
                 >
-                  <MdDelete size={16} />
+                  Toggle
                 </button>
               )}
             </div>
-          );
-        })}
-      </div>
 
-      {/* Bottom Navigation Links */}
-      <div className="p-3 border-t border-[var(--v-outline)]15 space-y-1">
-        {[
-          { label: 'Boards', icon: MdDashboard, route: '/boards' },
-          { label: 'Trending', icon: MdTrendingUp, route: '/trending' },
-          { label: 'History', icon: MdHistory, route: '/history' },
-          { label: 'Settings', icon: MdSettings, route: '/settings' },
-        ].map((item) => {
-          const isCurrent = currentRoute === item.route;
-          const Icon = item.icon;
-          return (
-            <button
-              key={item.route}
-              type="button"
-              onClick={() => onNavigate(item.route)}
-              className={`flex items-center gap-3 w-full py-2 px-3 rounded-xl text-sm transition-colors ${
-                isCurrent
-                  ? 'bg-[var(--v-surface-high)] text-[var(--v-blue)] font-medium'
-                  : 'text-[var(--v-text-secondary)] hover:bg-[var(--v-surface-high)] hover:text-[var(--v-text-primary)]'
-              } ${collapsed ? 'justify-center' : ''}`}
-              title={item.label}
+            <div className="grid grid-cols-[32px_minmax(0,1fr)_32px] items-center gap-2 rounded-2xl px-1.5 py-1.5 transition-colors hover:bg-[#1E1F20]">
+              <div className="w-8 h-8 rounded-full bg-[#7C4DFF] text-white flex items-center justify-center font-medium text-xs shrink-0">
+                {initial}
+              </div>
+              <div className="min-w-0 text-left">
+                <div className="truncate text-xs font-medium text-[#E3E3E3]">
+                  {userName}
+                </div>
+                <div className="truncate text-[11px] text-[#8E918F]">
+                  {userEmail}
+                </div>
+              </div>
+              {onSignOut ? (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="flex h-8 w-8 items-center justify-center justify-self-end rounded-lg border border-transparent text-[#8E918F] transition-colors hover:border-[#3C4043] hover:bg-[#282A2C] hover:text-[#EA4335]"
+                  title="Sign out"
+                  aria-label="Sign out"
+                >
+                  <MdLogout size={16} />
+                </button>
+              ) : (
+                <div />
+              )}
+            </div>
+          </>
+        ) : (
+          /* Collapsed Bottom: Clean Centered Avatar and Sign-out */
+          <div className="flex flex-col items-center gap-2">
+            <div
+              className="w-9 h-9 rounded-full bg-[#7C4DFF] text-white flex items-center justify-center font-medium text-xs cursor-pointer hover:ring-2 hover:ring-[#4285F4]/40 transition-all shadow"
+              title={`${userName} (${userEmail})`}
             >
-              <Icon size={20} className="shrink-0" />
-              {!collapsed && <span>{item.label}</span>}
-            </button>
-          );
-        })}
+              {initial}
+            </div>
+
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-[#8E918F] transition-colors hover:bg-[#1E1F20] hover:text-[#EA4335]"
+                title="Sign out"
+              >
+                <MdLogout size={17} />
+              </button>
+            )}
+          </div>
+        )}
       </div>
+      {!collapsed && (
+        <button
+          type="button"
+          onPointerDown={(event) => {
+            event.preventDefault();
+            setResizing(true);
+          }}
+          className={`absolute right-[-3px] top-0 h-full w-[6px] cursor-col-resize border-0 bg-transparent p-0 outline-none ${
+            resizing ? 'bg-[#4285F4]/30' : 'hover:bg-[#4285F4]/20'
+          }`}
+          title="Resize sidebar"
+          aria-label="Resize sidebar"
+        />
+      )}
     </aside>
   );
 }

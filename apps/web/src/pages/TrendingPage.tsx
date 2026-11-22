@@ -16,7 +16,6 @@ import {
   MdTrendingUp,
   MdBookmarkAdd,
   MdSearch,
-  MdLaunch,
 } from 'react-icons/md';
 
 const CATEGORIES = [
@@ -33,7 +32,8 @@ const CATEGORIES = [
 const INITIAL_TRENDING_ITEMS: TrendingItem[] = [
   {
     title: '316L Surgical Steel Huggie Hoop Earrings (12mm)',
-    imageUrl: 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500&auto=format&fit=crop&q=80',
+    imageUrl:
+      'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500&auto=format&fit=crop&q=80',
     url: 'https://www.amazon.com/dp/B08XYZ1234',
     seller: 'Studex Pro',
     sellerDomain: 'amazon.com',
@@ -47,7 +47,8 @@ const INITIAL_TRENDING_ITEMS: TrendingItem[] = [
   },
   {
     title: 'Zero-Drop Wide Toe Box Minimalist Daily Trainer',
-    imageUrl: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=500&auto=format&fit=crop&q=80',
+    imageUrl:
+      'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=500&auto=format&fit=crop&q=80',
     url: 'https://www.altrarunning.com',
     seller: 'Altra Running',
     sellerDomain: 'altrarunning.com',
@@ -61,7 +62,8 @@ const INITIAL_TRENDING_ITEMS: TrendingItem[] = [
   },
   {
     title: '5-Ceramide Barrier Repair Cream Fragrance-Free',
-    imageUrl: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=500&auto=format&fit=crop&q=80',
+    imageUrl:
+      'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=500&auto=format&fit=crop&q=80',
     url: 'https://www.sephora.com',
     seller: 'Illiyoon',
     sellerDomain: 'sephora.com',
@@ -75,7 +77,8 @@ const INITIAL_TRENDING_ITEMS: TrendingItem[] = [
   },
   {
     title: 'ANC Hybrid Wireless Over-Ear Headphones 40h Battery',
-    imageUrl: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&auto=format&fit=crop&q=80',
+    imageUrl:
+      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&auto=format&fit=crop&q=80',
     url: 'https://www.bestbuy.com',
     seller: 'Soundcore',
     sellerDomain: 'bestbuy.com',
@@ -89,7 +92,8 @@ const INITIAL_TRENDING_ITEMS: TrendingItem[] = [
   },
   {
     title: 'Solid Grade 23 Titanium Minimalist Studs',
-    imageUrl: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=500&auto=format&fit=crop&q=80',
+    imageUrl:
+      'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=500&auto=format&fit=crop&q=80',
     url: 'https://www.etsy.com/listing/987654321',
     seller: 'LobeCraft Studio',
     sellerDomain: 'etsy.com',
@@ -103,7 +107,8 @@ const INITIAL_TRENDING_ITEMS: TrendingItem[] = [
   },
   {
     title: 'Solid Beechwood Ergonomic Desk Stool',
-    imageUrl: 'https://images.unsplash.com/photo-1580481077195-c22ae9a3a79d?w=500&auto=format&fit=crop&q=80',
+    imageUrl:
+      'https://images.unsplash.com/photo-1580481077195-c22ae9a3a79d?w=500&auto=format&fit=crop&q=80',
     url: 'https://www.ikea.com',
     seller: 'Nordic Craft',
     sellerDomain: 'ikea.com',
@@ -117,7 +122,8 @@ const INITIAL_TRENDING_ITEMS: TrendingItem[] = [
   },
   {
     title: 'Heavyweight 100% Organic Cotton Relaxed Tee',
-    imageUrl: 'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=80',
+    imageUrl:
+      'https://images.unsplash.com/photo-1521572267360-ee0c2909d518?w=500&auto=format&fit=crop&q=80',
     url: 'https://www.everlane.com',
     seller: 'Everlane',
     sellerDomain: 'everlane.com',
@@ -131,7 +137,8 @@ const INITIAL_TRENDING_ITEMS: TrendingItem[] = [
   },
   {
     title: 'High-Density Non-Slip Natural Tree Rubber Yoga Mat',
-    imageUrl: 'https://images.unsplash.com/photo-1601925260368-ae2f83cf8b7f?w=500&auto=format&fit=crop&q=80',
+    imageUrl:
+      'https://images.unsplash.com/photo-1601925260368-ae2f83cf8b7f?w=500&auto=format&fit=crop&q=80',
     url: 'https://www.manduka.com',
     seller: 'Manduka Pro',
     sellerDomain: 'manduka.com',
@@ -169,7 +176,10 @@ export function TrendingPage() {
 
   const handleGetFullVerdict = async (item: TrendingItem) => {
     if (!user) return;
-    const chatId = await createChat(user.uid, `Verify: ${item.title.slice(0, 35)}`);
+    const chatId = await createChat(
+      user.uid,
+      `Verify: ${item.title.slice(0, 35)}`,
+    );
     await addChatMessage(user.uid, chatId, {
       role: 'user',
       type: 'text',
@@ -231,123 +241,144 @@ export function TrendingPage() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 sm:p-10 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--v-outline)]15 pb-6">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[var(--v-blue)]20 text-[var(--v-blue)]">
-              This Week
-            </span>
-            <span className="text-xs text-[var(--v-text-muted)]">Verified Community Trends</span>
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight gradient-text">Trending Discovery</h1>
-          <p className="text-sm text-[var(--v-text-secondary)] mt-1">
-            Top-verified products across sellers with audited specs and authentic reviews.
-          </p>
+    <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#131314]">
+      {/* Top Header Bar */}
+      <header className="h-[52px] min-h-[52px] border-b border-[#1E1F20] px-4 sm:px-6 flex items-center justify-between shrink-0 select-none bg-[#131314] z-10">
+        <div className="flex items-center gap-2">
+          <MdTrendingUp size={19} className="text-[#8AB4F8]" />
+          <h2 className="text-sm font-medium text-[#E3E3E3]">Trending Discovery</h2>
         </div>
-      </div>
+        <span className="text-xs text-[#8E918F]">
+          {filteredItems.length} verified products
+        </span>
+      </header>
 
-      {/* Interest Category Filter Pills */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-        {CATEGORIES.map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            onClick={() => setActiveCategory(cat)}
-            className={`px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-colors ${
-              activeCategory === cat
-                ? 'bg-[var(--v-text-primary)] text-[var(--v-bg)]'
-                : 'bg-[var(--v-surface)] hover:bg-[var(--v-surface-high)] text-[var(--v-text-secondary)] border border-[var(--v-outline)]25'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
-      </div>
+      {/* Main Scrollable Content */}
+      <div className="flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10 space-y-6">
+        <div className="max-w-7xl mx-auto space-y-6">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#1E1F20] pb-6">
+            <div>
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-[#4285F4]/15 text-[#8AB4F8] border border-[#4285F4]/20">
+                  This Week
+                </span>
+                <span className="text-xs text-[#8E918F]">
+                  Verified Community Trends
+                </span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#E3E3E3]">
+                Trending Discovery
+              </h1>
+              <p className="text-sm text-[#C4C7C5] mt-1">
+                Top-verified products across sellers with audited specs, genuine reviews, and real pricing.
+              </p>
+            </div>
+          </div>
 
-      {/* Pinterest-Style Masonry Waterfall Grid */}
-      <div className="columns-1 sm:columns-2 md:columns-3 lg:columns-4 gap-4 space-y-4">
-        {filteredItems.map((item, idx) => (
-          <div
-            key={idx}
-            className="break-inside-avoid group rounded-2xl overflow-hidden border border-[var(--v-outline)]25 hover:border-[var(--v-outline)]40 transition-all duration-200 shadow-sm flex flex-col relative"
-            style={{ backgroundColor: 'var(--v-surface)' }}
-          >
-            {/* Image */}
-            <div className="relative w-full overflow-hidden bg-[var(--v-surface-high)]">
-              <img
-                src={item.imageUrl}
-                alt={item.title}
-                className="w-full object-cover group-hover:scale-105 transition-transform duration-300"
-                loading="lazy"
-              />
+          {/* Interest Category Filter Pills */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none select-none">
+            {CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setActiveCategory(cat)}
+                className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
+                  activeCategory === cat
+                    ? 'bg-[#E3E3E3] text-[#131314] shadow-sm font-semibold'
+                    : 'bg-[#1E1F20] hover:bg-[#282A2C] text-[#C4C7C5] hover:text-[#E3E3E3] border border-[#282A2C] hover:border-[#3C4043]'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
 
-              {/* Hover Quick Actions Overlay */}
-              <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity p-3 flex flex-col justify-between">
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenSaveModal(item)}
-                    className="p-2 rounded-full bg-[var(--v-surface)] text-white hover:bg-[var(--v-blue)] shadow transition-colors"
-                    title="Save to board"
-                  >
-                    <MdBookmarkAdd size={18} />
-                  </button>
+          {/* Responsive Grid of Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6">
+            {filteredItems.map((item, idx) => (
+              <div
+                key={idx}
+                className="group rounded-2xl overflow-hidden border border-[#282A2C] hover:border-[#3C4043] transition-all duration-200 shadow-sm hover:shadow-md flex flex-col justify-between relative bg-[#1E1F20]"
+              >
+                {/* Image */}
+                <div className="relative w-full h-52 overflow-hidden bg-[#131314]">
+                  <img
+                    src={item.imageUrl}
+                    alt={item.title}
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                    loading="lazy"
+                  />
+
+                  {/* Hover Quick Actions Overlay */}
+                  <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity p-3 flex flex-col justify-between">
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSaveModal(item)}
+                        className="p-2 rounded-full bg-[#1E1F20] text-white hover:bg-[#4285F4] shadow transition-colors"
+                        title="Save to board"
+                      >
+                        <MdBookmarkAdd size={18} />
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleGetFullVerdict(item)}
+                      className="w-full py-2.5 rounded-xl text-xs font-medium bg-[#4285F4] hover:bg-[#4285F4]/90 text-white transition-opacity shadow flex items-center justify-center gap-1.5"
+                    >
+                      <MdSearch size={16} />
+                      <span>Get Full Verdict</span>
+                    </button>
+                  </div>
+
+                  {/* Top Badges */}
+                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                    <VerdictBadge verdict={item.verdict} />
+                  </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => handleGetFullVerdict(item)}
-                  className="w-full py-2 rounded-xl text-xs font-semibold bg-[var(--v-blue)] text-white hover:opacity-90 transition-opacity shadow flex items-center justify-center gap-1.5"
-                >
-                  <MdSearch size={16} />
-                  <span>Get Full Verdict</span>
-                </button>
-              </div>
+                {/* Card Meta */}
+                <div className="p-4 space-y-2 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h4 className="font-semibold text-xs sm:text-sm text-[#E3E3E3] line-clamp-2">
+                      {item.title}
+                    </h4>
+                    <div className="flex items-center justify-between text-xs text-[#C4C7C5] pt-1.5">
+                      <span className="font-bold text-[#E3E3E3]">
+                        ${item.price.toFixed(2)} {item.currency}
+                      </span>
+                      <span>{item.seller}</span>
+                    </div>
+                  </div>
 
-              {/* Top Badges */}
-              <div className="absolute top-2 left-2 flex items-center gap-1.5">
-                <VerdictBadge verdict={item.verdict} />
+                  <div className="pt-2.5 border-t border-[#282A2C] flex items-center justify-between text-[11px] text-[#8E918F]">
+                    <span>
+                      Trust:{' '}
+                      <strong className="text-[#34A853]">
+                        {item.trustScore}/100
+                      </strong>
+                    </span>
+                    <span>{item.saveCount} saves</span>
+                  </div>
+                </div>
               </div>
-            </div>
-
-            {/* Pin Details */}
-            <div className="p-3.5 space-y-2">
-              <h3 className="font-semibold text-xs text-[var(--v-text-primary)] line-clamp-2">
-                {item.title}
-              </h3>
-
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[var(--v-text-primary)]">
-                  ${item.price.toFixed(2)}
-                </span>
-                <span className="text-[11px] text-[var(--v-text-muted)]">
-                  {item.sellerDomain}
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between pt-1 border-t border-[var(--v-outline)]15 text-[10px] text-[var(--v-text-muted)]">
-                <span>
-                  Trust Score: <strong className="text-[var(--v-green)]">{item.trustScore}/100</strong>
-                </span>
-                <span>{item.saveCount} saves</span>
-              </div>
-            </div>
+            ))}
           </div>
-        ))}
-      </div>
 
-      {/* Save to Board Modal */}
-      {activeSaveProduct && (
-        <SaveToBoardModal
-          verdict={activeSaveProduct}
-          boards={boards}
-          onSaveToBoard={handleSaveToBoard}
-          onCreateBoard={handleCreateBoard}
-          onClose={() => setActiveSaveProduct(null)}
-        />
-      )}
+          {/* Save to Board Modal */}
+          {activeSaveProduct && (
+            <SaveToBoardModal
+              verdict={activeSaveProduct}
+              boards={boards}
+              onSaveToBoard={handleSaveToBoard}
+              onCreateBoard={handleCreateBoard}
+              onClose={() => setActiveSaveProduct(null)}
+            />
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -183,13 +183,13 @@ export function OnboardingPage() {
             </div>
 
             {/* Currency & Budget */}
-            <div className="grid grid-cols-2 gap-4 p-4 rounded-2xl bg-[#1E1F20] border border-[#444746]30">
+            <div className="grid grid-cols-2 gap-4 p-4 rounded-2xl bg-[#1E1F20] border border-[#282A2C]">
               <div>
                 <label className="text-xs text-[#8E918F] block mb-1">Currency</label>
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full p-2.5 rounded-xl bg-[#282A2C] border border-[#444746]40 text-xs text-[#E3E3E3] outline-none"
+                  className="w-full p-2.5 rounded-xl bg-[#282A2C] border border-[#282A2C] text-xs text-[#E3E3E3] outline-none"
                 >
                   <option value="USD">USD ($)</option>
                   <option value="EUR">EUR (€)</option>
@@ -201,7 +201,7 @@ export function OnboardingPage() {
 
               <div>
                 <label className="text-xs text-[#8E918F] block mb-1">Typical Item Budget Cap</label>
-                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-[#282A2C] border border-[#444746]40 text-xs">
+                <div className="flex items-center gap-1.5 p-2 rounded-xl bg-[#282A2C] border border-[#282A2C] text-xs">
                   <span>$</span>
                   <input
                     type="number"
@@ -230,7 +230,7 @@ export function OnboardingPage() {
                       className={`p-3 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-colors ${
                         selected
                           ? 'bg-[#1E1F20] border-[#4285F4] text-[#E3E3E3] font-medium'
-                          : 'bg-[#1E1F20]/50 border-[#444746]25 text-[#8E918F] hover:text-[#C4C7C5]'
+                          : 'bg-[#1E1F20] border-[#282A2C] text-[#8E918F] hover:text-[#C4C7C5]'
                       }`}
                     >
                       <span>{pref}</span>
@@ -256,7 +256,7 @@ export function OnboardingPage() {
             </div>
 
             {/* Nano Detection Card */}
-            <div className="p-5 rounded-2xl bg-[#1E1F20] border border-[#444746]30 space-y-3">
+            <div className="p-5 rounded-2xl bg-[#1E1F20] border border-[#282A2C] space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
                   <MdMemory size={24} className="text-[#4285F4]" />
@@ -274,7 +274,7 @@ export function OnboardingPage() {
                   </span>
                 )}
                 {nanoStatus === 'unsupported' && (
-                  <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#444746] text-[#C4C7C5]">
+                  <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-[#282A2C] text-[#C4C7C5]">
                     Cloud fallback active
                   </span>
                 )}
@@ -304,7 +304,7 @@ export function OnboardingPage() {
                     className={`py-2.5 px-3 rounded-xl border text-center capitalize transition-colors font-medium ${
                       routingPref === mode
                         ? 'bg-[#4285F4] border-[#4285F4] text-white'
-                        : 'bg-[#1E1F20] border-[#444746]30 text-[#C4C7C5] hover:border-[#444746]'
+                        : 'bg-[#1E1F20] border-[#282A2C] text-[#C4C7C5] hover:border-[#3C4043]'
                     }`}
                   >
                     {mode}
@@ -317,7 +317,7 @@ export function OnboardingPage() {
       </div>
 
       {/* Footer Navigation */}
-      <div className="max-w-xl mx-auto w-full flex items-center justify-between pt-6 border-t border-[#444746]20">
+      <div className="max-w-xl mx-auto w-full flex items-center justify-between pt-6 border-t border-[#282A2C]">
         {step > 1 ? (
           <button
             type="button"

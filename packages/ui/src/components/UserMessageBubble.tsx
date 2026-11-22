@@ -1,36 +1,49 @@
 import React from 'react';
+import { MdImage } from 'react-icons/md';
 
 interface UserMessageBubbleProps {
   content: string;
   imageUrls?: string[];
+  imageFileName?: string;
+  className?: string;
 }
 
-export function UserMessageBubble({ content, imageUrls }: UserMessageBubbleProps) {
+export function UserMessageBubble({
+  content,
+  imageUrls,
+  imageFileName,
+  className = '',
+}: UserMessageBubbleProps) {
+  const hasImages = imageUrls && imageUrls.length > 0;
+  const fileName = imageFileName || 'pinterest-huggie-reference.jpg';
+
   return (
-    <div className="flex justify-end w-full my-4">
-      <div
-        className="max-w-[75%] sm:max-w-[70%] rounded-[24px] px-5 py-3.5 space-y-2.5 text-sm leading-relaxed"
-        style={{
-          backgroundColor: 'var(--v-surface-high)',
-          color: 'var(--v-text-primary)',
-        }}
-      >
-        {/* Attached images */}
-        {imageUrls && imageUrls.length > 0 && (
-          <div className="flex flex-wrap gap-2 pt-0.5">
-            {imageUrls.map((url, i) => (
+    <div className={`w-full my-6 select-none ${className}`}>
+      <div className="w-full space-y-3.5 rounded-[24px] border border-[#282A2C] bg-[#1E1F20] p-5 sm:p-6 shadow-sm">
+        {/* Attached image preview pill if present */}
+        {hasImages && (
+          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#131314] border border-[#282A2C] text-xs text-[#E3E3E3]">
+            {imageUrls[0] ? (
               <img
-                key={i}
-                src={url}
-                alt="User upload"
-                className="max-h-48 max-w-full rounded-2xl object-cover border border-[var(--v-outline)]20"
+                src={imageUrls[0]}
+                alt={fileName}
+                className="w-7 h-7 rounded-lg object-cover border border-[#282A2C]"
               />
-            ))}
+            ) : (
+              <MdImage size={18} className="text-[#8E918F]" />
+            )}
+            <span className="font-mono text-xs text-[#C4C7C5] truncate max-w-[240px]">
+              {fileName}
+            </span>
           </div>
         )}
 
-        {/* Text */}
-        {content && <p className="whitespace-pre-wrap">{content}</p>}
+        {/* User Prompt Text */}
+        {content && (
+          <p className="whitespace-pre-wrap text-sm sm:text-[15px] leading-relaxed text-[#E3E3E3]">
+            {content}
+          </p>
+        )}
       </div>
     </div>
   );

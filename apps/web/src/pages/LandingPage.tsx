@@ -370,7 +370,7 @@ export function LandingPage() {
             className="opacity-70"
           />
 
-          {/* Hero Headline with Playfair Display & VerticalCutReveal */}
+          {/* Hero Headline with Cormorant Garamond & VerticalCutReveal */}
           <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.12] max-w-3xl mx-auto font-playfair">
             <VerticalCutReveal
               splitBy="words"
@@ -572,7 +572,7 @@ export function LandingPage() {
 
         {/* 5. Professional Interactive Chatbot Demo & Compact Verdict Card Pop-up */}
         <section id="demo" className="px-6 py-20 bg-[#1E1F20] border-y border-[#444746]/25">
-          <div className="max-w-3xl mx-auto space-y-8">
+          <div className="max-w-5xl mx-auto space-y-8">
             <div className="text-center space-y-2">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#34A853]/15 text-[#34A853] border border-[#34A853]/30">
                 <MdCheckCircle size={14} />
@@ -607,7 +607,7 @@ export function LandingPage() {
             </div>
 
             {/* The Chatbot Window */}
-            <div className="p-4 sm:p-6 rounded-[24px] bg-[#131314] border border-[#444746]/35 shadow-2xl space-y-4 max-w-xl mx-auto">
+            <div className="p-4 sm:p-6 rounded-[24px] bg-[#131314] border border-[#444746]/35 shadow-2xl space-y-4 max-w-[820px] mx-auto">
               {/* Window Header */}
               <div className="flex items-center justify-between pb-3 border-b border-[#444746]/20 text-xs text-[#8E918F]">
                 <div className="flex items-center gap-2">
@@ -676,6 +676,8 @@ export function LandingPage() {
 
                       <div className="flex items-center gap-2 text-[11px] text-[#8E918F] pt-0.5">
                         <span className="text-[#C4C7C5] font-medium">{activeDemo.product.seller}</span>
+                        <span>•</span>
+                        <span>{activeDemo.product.sellerDomain}</span>
                         <span>•</span>
                         <span className="font-bold text-white">
                           ${activeDemo.product.price.toFixed(2)}

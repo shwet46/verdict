@@ -13,22 +13,28 @@ interface AssistantMessageProps {
   content?: string;
   children?: React.ReactNode;
   inferenceSource?: InferenceSourceType;
+  latencyMs?: number;
+  customBadgeLabel?: string;
   groundingMeta?: GroundingMetadata;
   suggestionChips?: string[];
   onSelectSuggestion?: (suggestion: string) => void;
   onRetry?: () => void;
   isStreaming?: boolean;
+  className?: string;
 }
 
 export function AssistantMessage({
   content,
   children,
-  inferenceSource,
+  inferenceSource = 'ON_DEVICE',
+  latencyMs,
+  customBadgeLabel,
   groundingMeta,
   suggestionChips,
   onSelectSuggestion,
   onRetry,
   isStreaming = false,
+  className = '',
 }: AssistantMessageProps) {
   const [copied, setCopied] = useState(false);
 
@@ -39,21 +45,38 @@ export function AssistantMessage({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const hasGrounding = Boolean(
+    groundingMeta?.groundingChunks?.length || groundingMeta?.searchEntryPointHtml,
+  );
+
   return (
-    <div className="w-full my-6 flex items-start gap-4 text-sm leading-relaxed">
-      {/* Left Shield Icon */}
-      <div className="shrink-0 mt-0.5">
-        <VerdictLogo size={28} />
+    <div className={`w-full my-6 sm:my-8 text-sm sm:text-[15px] leading-relaxed space-y-3.5 ${className}`}>
+      {/* Header Row: Verdict Logo + Title on Left, Inference / Latency Badge on Right */}
+      <div className="flex items-center justify-between select-none">
+        <div className="flex items-center gap-2.5">
+          <VerdictLogo size={22} />
+          <span className="font-semibold text-sm sm:text-base text-[#E3E3E3] tracking-tight">
+            Verdict
+          </span>
+        </div>
+
+        {/* Latency & Model Badge */}
+        <InferenceBadge
+          source={inferenceSource}
+          latencyMs={latencyMs}
+          customLabel={customBadgeLabel}
+          hasGrounding={hasGrounding}
+        />
       </div>
 
       {/* Main Body */}
-      <div className="flex-1 min-w-0 space-y-3">
+      <div className="w-full space-y-3.5 pl-0 sm:pl-1">
         {/* Streaming text or markdown */}
         {content && (
-          <div className="text-[var(--v-text-primary)] whitespace-pre-wrap leading-relaxed">
+          <div className="text-[#E3E3E3] whitespace-pre-wrap leading-relaxed sm:leading-7 text-sm sm:text-[15px]">
             {content}
             {isStreaming && (
-              <span className="inline-block w-1.5 h-4 ml-1 bg-[var(--v-blue)] animate-pulse align-middle" />
+              <span className="inline-block w-1.5 h-4 ml-1.5 bg-[#4285F4] animate-pulse align-middle rounded-full" />
             )}
           </div>
         )}
@@ -61,18 +84,18 @@ export function AssistantMessage({
         {/* Child interactive components (Requirement chips, Verdict cards, Status stream) */}
         {children}
 
-        {/* Google Search Grounding Entry Point (Mandatory when Search Grounding used) */}
+        {/* Google Search Grounding Entry Point */}
         {groundingMeta?.searchEntryPointHtml && (
           <div
-            className="my-3 text-xs bg-[var(--v-surface)] p-3 rounded-xl border border-[var(--v-outline)]20"
+            className="my-3 text-xs bg-[#1E1F20] p-3.5 rounded-2xl border border-[#282A2C]"
             dangerouslySetInnerHTML={{ __html: groundingMeta.searchEntryPointHtml }}
           />
         )}
 
         {/* Grounding Source Chunks */}
         {groundingMeta?.groundingChunks && groundingMeta.groundingChunks.length > 0 && (
-          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-[var(--v-text-muted)]">
-            <span className="font-medium">Sources:</span>
+          <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-[#8E918F]">
+            <span className="font-medium text-[#C4C7C5]">Sources:</span>
             {groundingMeta.groundingChunks.map((chunk, idx) => {
               if (!chunk.web) return null;
               return (
@@ -81,10 +104,10 @@ export function AssistantMessage({
                   href={chunk.web.uri}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--v-surface)] hover:bg-[var(--v-surface-high)] text-[var(--v-text-secondary)] hover:text-[var(--v-blue)] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#1E1F20] hover:bg-[#282A2C] text-[#C4C7C5] hover:text-[#8AB4F8] transition-colors border border-[#282A2C] hover:border-[#3C4043]"
                 >
-                  <span className="truncate max-w-[140px]">{chunk.web.title || chunk.web.uri}</span>
-                  <MdLaunch size={11} className="shrink-0 opacity-70" />
+                  <span className="truncate max-w-[180px]">{chunk.web.title || chunk.web.uri}</span>
+                  <MdLaunch size={12} className="shrink-0 opacity-70" />
                 </a>
               );
             })}
@@ -99,7 +122,7 @@ export function AssistantMessage({
                 key={i}
                 type="button"
                 onClick={() => onSelectSuggestion?.(sug)}
-                className="px-3 py-1.5 rounded-full text-xs font-medium bg-[var(--v-surface-high)] hover:bg-[var(--v-surface-highest)] text-[var(--v-text-secondary)] hover:text-[var(--v-text-primary)] border border-[var(--v-outline)]20 transition-colors"
+                className="px-3.5 py-1.5 rounded-full text-xs font-medium bg-[#1E1F20] hover:bg-[#282A2C] text-[#C4C7C5] hover:text-[#E3E3E3] border border-[#282A2C] hover:border-[#3C4043] transition-all shadow-sm"
               >
                 {sug}
               </button>
@@ -107,28 +130,24 @@ export function AssistantMessage({
           </div>
         )}
 
-        {/* Compact Footer: Inference Badge + Copy + Retry */}
-        {!isStreaming && (
-          <div className="flex items-center gap-2 pt-2 text-xs text-[var(--v-text-muted)] select-none">
-            {inferenceSource && <InferenceBadge source={inferenceSource} />}
-
-            {content && (
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="inline-flex items-center gap-1 p-1.5 rounded-lg hover:bg-[var(--v-surface-high)] text-[var(--v-text-muted)] hover:text-[var(--v-text-primary)] transition-colors ml-1"
-                title={copied ? 'Copied to clipboard' : 'Copy response'}
-              >
-                {copied ? <MdCheck size={14} className="text-[var(--v-green)]" /> : <MdContentCopy size={14} />}
-                <span className="text-[11px]">{copied ? 'Copied' : 'Copy'}</span>
-              </button>
-            )}
+        {/* Compact Footer: Copy + Retry */}
+        {!isStreaming && content && (
+          <div className="flex items-center gap-2 pt-1 text-xs text-[#8E918F] select-none">
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-[#1E1F20] text-[#8E918F] hover:text-[#E3E3E3] transition-colors"
+              title={copied ? 'Copied to clipboard' : 'Copy response'}
+            >
+              {copied ? <MdCheck size={14} className="text-[#34A853]" /> : <MdContentCopy size={14} />}
+              <span className="text-[11px]">{copied ? 'Copied' : 'Copy'}</span>
+            </button>
 
             {onRetry && (
               <button
                 type="button"
                 onClick={onRetry}
-                className="inline-flex items-center gap-1 p-1.5 rounded-lg hover:bg-[var(--v-surface-high)] text-[var(--v-text-muted)] hover:text-[var(--v-text-primary)] transition-colors"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg hover:bg-[#1E1F20] text-[#8E918F] hover:text-[#E3E3E3] transition-colors"
                 title="Retry verification"
               >
                 <MdRefresh size={14} />

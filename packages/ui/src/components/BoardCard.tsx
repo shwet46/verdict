@@ -15,8 +15,7 @@ export function BoardCard({ board, onClick, onDelete, onRename }: BoardCardProps
   return (
     <div
       onClick={onClick}
-      className="group cursor-pointer rounded-2xl overflow-hidden border border-[var(--v-outline)]25 hover:border-[var(--v-outline)]40 transition-all duration-200 shadow-sm hover:shadow-md flex flex-col"
-      style={{ backgroundColor: 'var(--v-surface)' }}
+      className="group cursor-pointer rounded-2xl overflow-hidden border border-[#282A2C] hover:border-[#3C4043] transition-all duration-200 shadow-sm hover:shadow-md flex flex-col bg-[#1E1F20]"
     >
       {/* 4-Photo Cover Collage */}
       <div className="w-full h-44 bg-[var(--v-surface-high)] grid grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden">

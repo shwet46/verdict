@@ -42,28 +42,27 @@ export function SaveToBoardModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-fade-in">
       <div
-        className="w-full max-w-md rounded-3xl overflow-hidden border border-[var(--v-outline)]30 shadow-2xl p-6 space-y-5"
-        style={{ backgroundColor: 'var(--v-surface)' }}
+        className="w-full max-w-md rounded-3xl overflow-hidden border border-[#282A2C] shadow-2xl p-6 space-y-5 bg-[#1E1F20]"
       >
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <MdBookmark size={22} className="text-[var(--v-blue)]" />
-            <h2 className="text-base font-bold text-[var(--v-text-primary)]">
+            <MdBookmark size={22} className="text-[#8AB4F8]" />
+            <h2 className="text-base font-bold text-[#E3E3E3]">
               Save to Board
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-full hover:bg-[var(--v-surface-high)] text-[var(--v-text-secondary)] hover:text-white"
+            className="p-1.5 rounded-full hover:bg-[#282A2C] text-[#C4C7C5] hover:text-white"
           >
             <MdClose size={18} />
           </button>
         </div>
 
         {/* Product summary */}
-        <div className="flex items-center gap-3 p-2.5 rounded-xl bg-[var(--v-surface-high)] border border-[var(--v-outline)]15">
+        <div className="flex items-center gap-3 p-2.5 rounded-xl bg-[#131314] border border-[#282A2C]">
           <img
             src={verdict.listing.imageUrl}
             alt={verdict.listing.title}
@@ -114,27 +113,27 @@ export function SaveToBoardModal({
 
         {/* Create New Board Form */}
         {isCreating ? (
-          <form onSubmit={handleCreateSubmit} className="space-y-2 pt-2 border-t border-[var(--v-outline)]15">
+          <form onSubmit={handleCreateSubmit} className="space-y-2 pt-2 border-t border-[#282A2C]">
             <input
               type="text"
               placeholder="Board name (e.g. Earring Wishlist)"
               value={newBoardName}
               onChange={(e) => setNewBoardName(e.target.value)}
               autoFocus
-              className="w-full px-3 py-2 rounded-xl bg-[var(--v-surface-high)] border border-[var(--v-outline)]30 text-xs text-[var(--v-text-primary)] outline-none focus:border-[var(--v-blue)]"
+              className="w-full px-3 py-2 rounded-xl bg-[#131314] border border-[#282A2C] text-xs text-[#E3E3E3] outline-none focus:border-[#4285F4]"
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setIsCreating(false)}
-                className="px-3 py-1.5 rounded-lg text-xs text-[var(--v-text-muted)] hover:text-white"
+                className="px-3 py-1.5 rounded-lg text-xs text-[#8E918F] hover:text-white"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={!newBoardName.trim()}
-                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-[var(--v-blue)] text-white hover:opacity-90 disabled:opacity-40"
+                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-[#4285F4] text-white hover:opacity-90 disabled:opacity-40"
               >
                 Create & Save
               </button>
@@ -144,7 +143,7 @@ export function SaveToBoardModal({
           <button
             type="button"
             onClick={() => setIsCreating(true)}
-            className="w-full py-2.5 rounded-xl border border-dashed border-[var(--v-outline)]40 hover:border-[var(--v-blue)] text-[var(--v-text-secondary)] hover:text-[var(--v-blue)] flex items-center justify-center gap-2 text-xs font-medium transition-colors"
+            className="w-full py-2.5 rounded-xl border border-dashed border-[#282A2C] hover:border-[#8AB4F8] text-[#C4C7C5] hover:text-[#8AB4F8] flex items-center justify-center gap-2 text-xs font-medium transition-colors"
           >
             <MdAdd size={16} />
             <span>Create new board</span>

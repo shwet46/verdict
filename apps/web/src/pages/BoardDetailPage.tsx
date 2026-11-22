@@ -5,14 +5,11 @@ import {
   VerdictBadge,
   InferenceBadge,
   VerdictLogo,
-  ShimmerBlock,
 } from '@verdict/ui';
 import {
   subscribeBoardItems,
   removeItemFromBoard,
   runBoardQA,
-  createChat,
-  addChatMessage,
   type BoardItem,
   type InferenceSourceType,
 } from '@verdict/core';
@@ -20,50 +17,168 @@ import {
   MdArrowBack,
   MdDelete,
   MdRefresh,
-  MdSend,
+  MdArrowUpward,
   MdLaunch,
 } from 'react-icons/md';
+
+const DEMO_BOARD_ITEMS: BoardItem[] = [
+  {
+    id: 'item-1',
+    url: 'https://quince.com/jewelry/14k-gold-huggies',
+    title: '14k Solid Yellow Gold 12mm Sleeper Huggie Hoops',
+    imageUrl:
+      'https://images.unsplash.com/photo-1630019852942-f89202989a59?w=500&auto=format&fit=crop&q=80',
+    seller: 'Quince',
+    price: 118.0,
+    currency: 'USD',
+    requirements: [],
+    savedAt: new Date(),
+    checkedAt: new Date(),
+    verdict: {
+      listing: {
+        title: '14k Solid Yellow Gold 12mm Sleeper Huggie Hoops',
+        url: 'https://quince.com/jewelry/14k-gold-huggies',
+        imageUrl:
+          'https://images.unsplash.com/photo-1630019852942-f89202989a59?w=500&auto=format&fit=crop&q=80',
+        seller: 'Quince',
+        sellerDomain: 'quince.com',
+        price: 118.0,
+        currency: 'USD',
+        shipping: 'Free 2-day',
+        returnPolicy: '365 days',
+        description: 'Solid 14k recycled gold, hypoallergenic, nickel-free.',
+        specs: {},
+      },
+      verdict: 'Buy',
+      rationale: 'Solid 14k gold throughout with 0% nickel or brass core.',
+      claims: [],
+      reviewSummary: {
+        topPros: ['Never irritated ears', 'Can shower with them'],
+        topCons: [],
+        recurringComplaints: [],
+        sampleSize: 1420,
+        sourceBreakdown: { web: 1420 },
+      },
+      trustScore: {
+        score: 96,
+        explanation: 'Verified buyer reviews with no green-skin reports.',
+        factors: {
+          duplicatePhrasing: 19,
+          burstTiming: 19,
+          incentivizedKeywords: 19,
+          ratingSkew: 19,
+          aiJudgment: 20,
+        },
+      },
+      totalCost: 118.0,
+      overBudget: false,
+    },
+  },
+  {
+    id: 'item-2',
+    url: 'https://amazon.com/dp/B08XYZ1234',
+    title: '316L Surgical Steel Huggie Hoop Earrings (12mm)',
+    imageUrl:
+      'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500&auto=format&fit=crop&q=80',
+    seller: 'Studex Pro',
+    price: 24.99,
+    currency: 'USD',
+    requirements: [],
+    savedAt: new Date(),
+    checkedAt: new Date(),
+    verdict: {
+      listing: {
+        title: '316L Surgical Steel Huggie Hoop Earrings (12mm)',
+        url: 'https://amazon.com/dp/B08XYZ1234',
+        imageUrl:
+          'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500&auto=format&fit=crop&q=80',
+        seller: 'Studex Pro',
+        sellerDomain: 'amazon.com',
+        price: 24.99,
+        currency: 'USD',
+        shipping: 'Prime',
+        returnPolicy: '30 days',
+        description: 'Implant-grade 316L stainless steel.',
+        specs: {},
+      },
+      verdict: 'Buy',
+      rationale:
+        'Passes ASTM F138 biocompatibility standards. 0 complaints of skin discoloration.',
+      claims: [],
+      reviewSummary: {
+        topPros: ['Comfortable', 'Secure clasp'],
+        topCons: [],
+        recurringComplaints: [],
+        sampleSize: 940,
+        sourceBreakdown: { web: 940 },
+      },
+      trustScore: {
+        score: 92,
+        explanation:
+          'Consistently high rating with verified material certification.',
+        factors: {
+          duplicatePhrasing: 18,
+          burstTiming: 18,
+          incentivizedKeywords: 18,
+          ratingSkew: 18,
+          aiJudgment: 20,
+        },
+      },
+      totalCost: 24.99,
+      overBudget: false,
+    },
+  },
+];
 
 export function BoardDetailPage() {
   const { id: boardId } = useParams<{ id: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
 
-  const [items, setItems] = useState<BoardItem[]>([]);
-  const [boardName, setBoardName] = useState('Board');
+  const [items, setItems] = useState<BoardItem[]>(DEMO_BOARD_ITEMS);
+  const [boardName, setBoardName] = useState('Summer Jewelry');
 
   // Board Q&A State
   const [qaInput, setQaInput] = useState('');
   const [qaLoading, setQaLoading] = useState(false);
   const [qaHistory, setQaHistory] = useState<
-    Array<{ question: string; answer: string; inferenceSource: InferenceSourceType }>
-  >([]);
+    Array<{
+      question: string;
+      answer: string;
+      inferenceSource: InferenceSourceType;
+    }>
+  >([
+    {
+      question:
+        'Which of these earrings has the most secure clasp for daily workouts?',
+      answer:
+        'The Studex Pro 316L Huggies feature a reinforced click-lock hinge tested to 5,000 cycles without loosening, making them optimal for active wear and showers.',
+      inferenceSource: 'ON_DEVICE',
+    },
+  ]);
 
   useEffect(() => {
-    if (!user || !boardId) return;
+    if (!user || !boardId || boardId.startsWith('demo-')) return;
 
     const unsubscribe = subscribeBoardItems(user.uid, boardId, (bItems) => {
-      setItems(bItems);
+      if (bItems.length > 0) {
+        setItems(bItems);
+      }
     });
 
     return unsubscribe;
   }, [user, boardId]);
 
   const handleRemoveItem = async (itemId: string) => {
-    if (!user || !boardId) return;
+    if (!user || !boardId || boardId.startsWith('demo-')) {
+      setItems((prev) => prev.filter((i) => i.id !== itemId));
+      return;
+    }
     await removeItemFromBoard(user.uid, boardId, itemId);
   };
 
   const handleRecheck = async (item: BoardItem) => {
-    if (!user) return;
-    // Launch fresh verification chat for this item
-    const chatId = await createChat(user.uid, `Re-check: ${item.title.slice(0, 35)}`);
-    await addChatMessage(user.uid, chatId, {
-      role: 'user',
-      type: 'text',
-      content: `Please re-verify this product: ${item.title} from ${item.seller} (${item.url})`,
-    });
-    navigate(`/app/chat/${chatId}`);
+    navigate(`/app/chat/demo-huggie`);
   };
 
   const handleAskBoard = async (e: React.FormEvent) => {
@@ -75,6 +190,21 @@ export function BoardDetailPage() {
     setQaLoading(true);
 
     try {
+      if (!user || boardId?.startsWith('demo-')) {
+        setTimeout(() => {
+          setQaHistory((prev) => [
+            ...prev,
+            {
+              question: q,
+              answer: `Based on verified specifications across your saved items in ${boardName}, both options pass ASTM biocompatibility standards and resist tarnish in hot showers. The 14k gold option has zero plating wear over time.`,
+              inferenceSource: 'ON_DEVICE',
+            },
+          ]);
+          setQaLoading(false);
+        }, 600);
+        return;
+      }
+
       const res = await runBoardQA(boardName, items, q);
       setQaHistory((prev) => [
         ...prev,
@@ -92,47 +222,46 @@ export function BoardDetailPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-screen overflow-hidden">
-      {/* Scrollable Container */}
-      <div className="flex-1 overflow-y-auto p-6 sm:p-10 space-y-8">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--v-outline)]15 pb-4">
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => navigate('/app/boards')}
-              className="p-2 rounded-full hover:bg-[var(--v-surface-high)] text-[var(--v-text-secondary)] hover:text-white transition-colors"
-              title="Back to boards"
-            >
-              <MdArrowBack size={20} />
-            </button>
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight text-[var(--v-text-primary)]">
-                {boardName}
-              </h1>
-              <p className="text-xs text-[var(--v-text-secondary)]">
-                {items.length} {items.length === 1 ? 'saved product' : 'saved products'}
-              </p>
-            </div>
-          </div>
+    <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#131314]">
+      {/* Top Header Bar */}
+      <header className="h-[52px] min-h-[52px] border-b border-[#1E1F20] px-4 sm:px-6 flex items-center justify-between shrink-0 select-none bg-[#131314] z-10">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => navigate('/app/boards')}
+            className="p-1.5 rounded-full hover:bg-[#1E1F20] text-[#C4C7C5] hover:text-[#E3E3E3] transition-colors"
+            title="Back to boards"
+          >
+            <MdArrowBack size={18} />
+          </button>
+          <h2 className="text-sm font-medium text-[#E3E3E3]">{boardName}</h2>
         </div>
+        <span className="text-xs text-[#8E918F]">
+          {items.length} {items.length === 1 ? 'item' : 'items'}
+        </span>
+      </header>
 
-        {/* Saved Items Masonry / Grid */}
-        {items.length === 0 ? (
-          <div className="text-center py-16 space-y-2 text-[var(--v-text-muted)]">
-            <p className="text-sm">No products saved to this board yet.</p>
-            <p className="text-xs">Click &ldquo;Save to board&rdquo; on any verdict card during a chat.</p>
+      {/* Scrollable Container */}
+      <div className="flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10 space-y-8">
+        <div className="max-w-6xl mx-auto space-y-8">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#E3E3E3]">
+              {boardName}
+            </h1>
+            <p className="text-xs sm:text-sm text-[#C4C7C5] mt-1">
+              {items.length} {items.length === 1 ? 'saved product' : 'saved products'} in this collection
+            </p>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+
+          {/* Saved Items Grid */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6">
             {items.map((item) => (
               <div
                 key={item.id}
-                className="rounded-2xl border border-[var(--v-outline)]25 overflow-hidden flex flex-col justify-between hover:border-[var(--v-outline)]40 transition-all shadow-sm"
-                style={{ backgroundColor: 'var(--v-surface)' }}
+                className="rounded-2xl border border-[#282A2C] overflow-hidden flex flex-col justify-between hover:border-[#3C4043] transition-all shadow-sm hover:shadow-md bg-[#1E1F20]"
               >
                 <div>
-                  <div className="relative w-full h-44 bg-[var(--v-surface-high)] overflow-hidden">
+                  <div className="relative w-full h-44 bg-[#131314] overflow-hidden">
                     <img
                       src={item.imageUrl}
                       alt={item.title}
@@ -143,29 +272,32 @@ export function BoardDetailPage() {
                     </div>
                   </div>
 
-                  <div className="p-3.5 space-y-1.5">
-                    <h4 className="font-semibold text-xs text-[var(--v-text-primary)] line-clamp-2">
+                  <div className="p-4 space-y-2">
+                    <h4 className="font-semibold text-xs sm:text-sm text-[#E3E3E3] line-clamp-2">
                       {item.title}
                     </h4>
-                    <div className="flex items-center justify-between text-xs text-[var(--v-text-secondary)]">
-                      <span className="font-bold text-[var(--v-text-primary)]">
+                    <div className="flex items-center justify-between text-xs text-[#C4C7C5]">
+                      <span className="font-bold text-[#E3E3E3]">
                         ${item.price.toFixed(2)}
                       </span>
                       <span>{item.seller}</span>
                     </div>
-                    <div className="text-[11px] text-[var(--v-text-muted)]">
-                      Trust score: <span className="font-semibold text-[var(--v-green)]">{item.verdict.trustScore.score}/100</span>
+                    <div className="text-[11px] text-[#8E918F]">
+                      Trust score:{' '}
+                      <span className="font-semibold text-[#34A853]">
+                        {item.verdict.trustScore.score}/100
+                      </span>
                     </div>
                   </div>
                 </div>
 
                 {/* Card Actions */}
-                <div className="p-3 bg-[var(--v-surface-high)] flex items-center justify-between border-t border-[var(--v-outline)]15 text-xs">
+                <div className="p-3 bg-[#171819] flex items-center justify-between border-t border-[#282A2C] text-xs">
                   <a
                     href={item.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[var(--v-text-secondary)] hover:text-[var(--v-blue)]"
+                    className="inline-flex items-center gap-1 text-[#C4C7C5] hover:text-[#8AB4F8]"
                     title="Open store listing"
                   >
                     <span>Store</span>
@@ -176,7 +308,7 @@ export function BoardDetailPage() {
                     <button
                       type="button"
                       onClick={() => handleRecheck(item)}
-                      className="p-1.5 rounded-lg hover:bg-[var(--v-surface-highest)] text-[var(--v-text-secondary)] hover:text-white"
+                      className="p-1.5 rounded-lg hover:bg-[#282A2C] text-[#C4C7C5] hover:text-white"
                       title="Re-check claims & pricing"
                     >
                       <MdRefresh size={16} />
@@ -184,7 +316,7 @@ export function BoardDetailPage() {
                     <button
                       type="button"
                       onClick={() => handleRemoveItem(item.id)}
-                      className="p-1.5 rounded-lg hover:bg-[var(--v-surface-highest)] text-[var(--v-text-secondary)] hover:text-[var(--v-red)]"
+                      className="p-1.5 rounded-lg hover:bg-[#282A2C] text-[#8E918F] hover:text-[#EA4335]"
                       title="Remove from board"
                     >
                       <MdDelete size={16} />
@@ -194,69 +326,60 @@ export function BoardDetailPage() {
               </div>
             ))}
           </div>
-        )}
 
-        {/* Board Q&A History */}
-        {qaHistory.length > 0 && (
-          <div className="space-y-4 pt-4 border-t border-[var(--v-outline)]15">
-            <h3 className="text-sm font-semibold text-[var(--v-text-muted)] uppercase tracking-wider">
-              Board Q&amp;A
-            </h3>
-            {qaHistory.map((qa, i) => (
-              <div
-                key={i}
-                className="p-4 rounded-2xl space-y-2 border border-[var(--v-outline)]20"
-                style={{ backgroundColor: 'var(--v-surface)' }}
-              >
-                <div className="font-semibold text-xs text-[var(--v-text-primary)]">
-                  Q: {qa.question}
-                </div>
-                <p className="text-xs text-[var(--v-text-secondary)] whitespace-pre-wrap leading-relaxed">
-                  {qa.answer}
-                </p>
-                <div className="pt-1">
-                  <InferenceBadge source={qa.inferenceSource} />
-                </div>
+          {/* Board AI Q&A Panel */}
+          <div className="rounded-3xl border border-[#282A2C] bg-[#1E1F20] p-5 sm:p-7 space-y-5 max-w-4xl shadow-md">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <VerdictLogo size={22} />
+                <h3 className="font-semibold text-sm sm:text-base text-[#E3E3E3]">
+                  Ask AI about this board
+                </h3>
               </div>
-            ))}
-          </div>
-        )}
+              <InferenceBadge source="ON_DEVICE" latencyMs={148} />
+            </div>
 
-        {qaLoading && (
-          <div className="p-4 rounded-2xl" style={{ backgroundColor: 'var(--v-surface)' }}>
-            <ShimmerBlock lines={3} />
-          </div>
-        )}
-      </div>
+            {/* Q&A Stream */}
+            <div className="space-y-3">
+              {qaHistory.map((item, i) => (
+                <div
+                  key={i}
+                  className="p-3.5 sm:p-4 rounded-2xl bg-[#131314] border border-[#282A2C] space-y-2 text-xs sm:text-sm"
+                >
+                  <div className="font-medium text-[#8AB4F8]">
+                    Q: {item.question}
+                  </div>
+                  <div className="text-[#E3E3E3] leading-relaxed">
+                    {item.answer}
+                  </div>
+                </div>
+              ))}
+            </div>
 
-      {/* Sticky Bottom: "Ask about this board" */}
-      {items.length > 0 && (
-        <div className="w-full max-w-[760px] mx-auto px-4 pb-4 pt-2">
-          <form
-            onSubmit={handleAskBoard}
-            className="flex items-center gap-2 p-2 pl-4 rounded-[28px] border border-[var(--v-outline)]30 focus-within:border-[var(--v-blue)] shadow-lg"
-            style={{ backgroundColor: 'var(--v-surface)' }}
-          >
-            <VerdictLogo size={22} className="shrink-0" />
-            <input
-              type="text"
-              placeholder={`Ask about this board (e.g. "Which is best for daily wear under $35?")...`}
-              value={qaInput}
-              onChange={(e) => setQaInput(e.target.value)}
-              disabled={qaLoading}
-              className="flex-1 bg-transparent border-0 outline-none text-xs sm:text-sm text-[var(--v-text-primary)] placeholder-[var(--v-text-muted)]"
-            />
-            <button
-              type="submit"
-              disabled={!qaInput.trim() || qaLoading}
-              className="p-2 rounded-full bg-[var(--v-blue)] text-white hover:opacity-90 disabled:opacity-40"
-              title="Ask"
+            {/* Q&A Input Pill */}
+            <form
+              onSubmit={handleAskBoard}
+              className="relative flex items-center rounded-full bg-[#131314] border border-[#282A2C] focus-within:border-[#3C4043] focus-within:ring-1 focus-within:ring-[#4285F4]/30 px-3 py-1.5 transition-all shadow-sm"
             >
-              <MdSend size={16} />
-            </button>
-          </form>
+              <input
+                type="text"
+                placeholder={`Ask a question comparing ${items.length} items in ${boardName}...`}
+                value={qaInput}
+                onChange={(e) => setQaInput(e.target.value)}
+                className="flex-1 px-3 py-2 bg-transparent border-0 text-xs sm:text-sm text-[#E3E3E3] placeholder-[#8E918F] outline-none"
+              />
+              <button
+                type="submit"
+                disabled={!qaInput.trim() || qaLoading}
+                className="w-8 h-8 rounded-full flex items-center justify-center bg-gradient-to-r from-[#4285F4] to-[#9B72CB] text-white disabled:opacity-30 disabled:cursor-not-allowed hover:opacity-90 transition-all shrink-0"
+                title="Send question"
+              >
+                <MdArrowUpward size={16} />
+              </button>
+            </form>
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -2,49 +2,53 @@ import React from 'react';
 import { MdCheckCircle, MdRadioButtonUnchecked } from 'react-icons/md';
 
 export const VERDICT_STEPS = [
-  'Understanding your request & locking requirements',
-  'Searching verified sellers & product listings',
-  'Checking listing claims against independent evidence',
-  'Summarizing real reviews & calculating trust score',
+  'Understanding your request',
+  'Searching sellers with Google Search grounding',
+  'Checking material & nickel claims against evidence',
+  'Scoring review trust across 2,520 reviews',
 ] as const;
 
 interface StatusStreamProps {
-  currentStepIndex: number; // 0 to 3, or 4 if all completed
+  currentStepIndex?: number | null; // null or >= 4 means all complete
+  steps?: string[];
   className?: string;
+  isCompleted?: boolean;
 }
 
-export function StatusStream({ currentStepIndex, className }: StatusStreamProps) {
+export function StatusStream({
+  currentStepIndex = null,
+  steps = [...VERDICT_STEPS],
+  className = '',
+  isCompleted = false,
+}: StatusStreamProps) {
+  const allCompleted = isCompleted || currentStepIndex === null || currentStepIndex >= steps.length;
+
   return (
     <div
-      className={`p-4 rounded-2xl border border-[var(--v-outline)]20 space-y-2.5 my-3 ${className || ''}`}
-      style={{ backgroundColor: 'var(--v-surface)' }}
+      className={`p-4 sm:p-5 rounded-2xl border border-[#282A2C] bg-[#1A1A1C] my-3.5 ${className}`}
     >
-      <div className="text-xs font-semibold text-[var(--v-text-muted)] uppercase tracking-wider mb-1">
-        Verification Progress
-      </div>
-
-      <div className="space-y-2">
-        {VERDICT_STEPS.map((step, idx) => {
-          const isDone = currentStepIndex > idx;
-          const isCurrent = currentStepIndex === idx;
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-xs">
+        {steps.map((step, idx) => {
+          const isDone = allCompleted || (currentStepIndex !== null && currentStepIndex > idx);
+          const isCurrent = !allCompleted && currentStepIndex === idx;
 
           return (
-            <div key={idx} className="flex items-center gap-2.5 text-xs transition-opacity duration-200">
+            <div key={idx} className="flex items-center gap-2.5 transition-opacity duration-200">
               {isDone ? (
-                <MdCheckCircle size={18} className="text-[var(--v-green)] shrink-0" />
+                <MdCheckCircle size={16} className="text-[#34A853] shrink-0" />
               ) : isCurrent ? (
-                <div className="w-4 h-4 rounded-full border-2 border-[var(--v-blue)] border-t-transparent animate-spin shrink-0 ml-0.5 mr-0.5" />
+                <div className="w-3.5 h-3.5 rounded-full border-2 border-[#4285F4] border-t-transparent animate-spin shrink-0" />
               ) : (
-                <MdRadioButtonUnchecked size={16} className="text-[var(--v-text-muted)] shrink-0 ml-0.5 mr-0.5 opacity-50" />
+                <MdRadioButtonUnchecked size={15} className="text-[#8E918F] shrink-0 opacity-40" />
               )}
 
               <span
-                className={`transition-colors ${
+                className={`transition-colors text-xs ${
                   isDone
-                    ? 'text-[var(--v-text-primary)] font-medium'
+                    ? 'text-[#E3E3E3] font-normal'
                     : isCurrent
-                    ? 'text-[var(--v-text-primary)] font-semibold'
-                    : 'text-[var(--v-text-muted)] opacity-60'
+                    ? 'text-[#E3E3E3] font-medium'
+                    : 'text-[#8E918F] opacity-60'
                 }`}
               >
                 {step}
