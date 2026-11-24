@@ -2,10 +2,10 @@ import React from 'react';
 import { MdCheckCircle, MdRadioButtonUnchecked } from 'react-icons/md';
 
 export const VERDICT_STEPS = [
-  'Understanding your request',
-  'Searching sellers with Google Search grounding',
-  'Checking material & nickel claims against evidence',
-  'Scoring review trust across 2,520 reviews',
+  'Understanding your request & product constraints',
+  'Searching internet for matching products',
+  'Analyzing product page, Reddit & social reviews',
+  'Evaluating specifications & issuing verdicts',
 ] as const;
 
 interface StatusStreamProps {

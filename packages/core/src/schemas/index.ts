@@ -39,12 +39,25 @@ export const ClaimEvidenceSchema = z.object({
   sourceUrl: z.string().optional(),
 });
 
+export const SocialPlatformReviewSchema = z.object({
+  platform: z.enum(['reddit', 'instagram', 'twitter', 'web']),
+  sentimentScore: z.number(),
+  mentionCount: z.number(),
+  communityQuote: z.string(),
+  communitySource: z.string(),
+  sentimentTag: z.string(),
+});
+
 export const ReviewSummarySchema = z.object({
   topPros: z.array(z.string()),
   topCons: z.array(z.string()),
   recurringComplaints: z.array(z.string()),
   sampleSize: z.number(),
   sourceBreakdown: z.record(z.number()),
+  socialReviews: z.array(SocialPlatformReviewSchema).optional(),
+  redditSummary: z.string().optional(),
+  instagramSummary: z.string().optional(),
+  twitterSummary: z.string().optional(),
 });
 
 export const TrustScoreSchema = z.object({

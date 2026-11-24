@@ -18,19 +18,179 @@ import {
 } from './firestore';
 import type { Chat, ChatMessage, Requirement } from '../types';
 
+// ---- Local Storage Session Synchronization (Guest & Offline Support) ----
+
+const LOCAL_CHATS_KEY = 'verdict_local_chats';
+
+export function getLocalChats(): Chat[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(LOCAL_CHATS_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw);
+    return list.map((c: any) => ({
+      ...c,
+      createdAt: new Date(c.createdAt),
+      updatedAt: new Date(c.updatedAt),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalChat(chat: Chat): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLocalChats();
+    const filtered = current.filter((c) => c.id !== chat.id);
+    const updated = [
+      {
+        ...chat,
+        updatedAt: new Date().toISOString(),
+      },
+      ...filtered,
+    ].slice(0, 30);
+    localStorage.setItem(LOCAL_CHATS_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('verdict_chats_updated'));
+  } catch (err) {
+    console.warn('Failed to save local chat:', err);
+  }
+}
+
+export function deleteLocalChat(chatId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLocalChats();
+    const updated = current.filter((c) => c.id !== chatId);
+    localStorage.setItem(LOCAL_CHATS_KEY, JSON.stringify(updated));
+    localStorage.removeItem(`verdict_local_msgs_${chatId}`);
+    window.dispatchEvent(new CustomEvent('verdict_chats_updated'));
+  } catch (err) {
+    console.warn('Failed to delete local chat:', err);
+  }
+}
+
+export function getLocalChatMessages(chatId: string): ChatMessage[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(`verdict_local_msgs_${chatId}`);
+    if (!raw) return [];
+    const msgs = JSON.parse(raw);
+    return msgs.map((m: any) => ({
+      ...m,
+      createdAt: new Date(m.createdAt),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalChatMessage(chatId: string, message: ChatMessage): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLocalChatMessages(chatId);
+    const filtered = current.filter((m) => m.id !== message.id);
+    const updated = [...filtered, message];
+    localStorage.setItem(`verdict_local_msgs_${chatId}`, JSON.stringify(updated));
+
+    // Update parent chat title & timestamp if it's the first message
+    const chats = getLocalChats();
+    const existing = chats.find((c) => c.id === chatId);
+    if (existing) {
+      if (message.role === 'user' && (!existing.title || existing.title === 'Product Verification' || existing.title === 'New verification')) {
+        existing.title = message.content.slice(0, 42);
+      }
+      saveLocalChat(existing);
+    } else if (message.role === 'user') {
+      saveLocalChat({
+        id: chatId,
+        title: message.content.slice(0, 42) || 'Product Verification',
+        requirements: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+  } catch (err) {
+    console.warn('Failed to save local message:', err);
+  }
+}
+
+// Deeply sanitize objects and arrays so Firestore never rejects undefined values
+export function removeUndefined<T>(obj: T): T {
+  if (obj === null || obj === undefined) return obj;
+  if (Array.isArray(obj)) {
+    return obj.map(removeUndefined) as unknown as T;
+  }
+  if (typeof obj === 'object' && !(obj instanceof Date) && !(obj instanceof Timestamp)) {
+    const cleaned: Record<string, any> = {};
+    for (const [key, value] of Object.entries(obj)) {
+      if (value !== undefined) {
+        cleaned[key] = removeUndefined(value);
+      }
+    }
+    return cleaned as T;
+  }
+  return obj;
+}
+
+// ---- Firestore Realtime Backend ----
+
 export async function createChat(
   uid: string,
   title: string = 'New verification',
   requirements: Requirement[] = [],
+  customId?: string,
 ): Promise<string> {
-  const col = chatsCollection(uid);
-  const docRef = await addDoc(col, {
-    title,
-    requirements,
+  const cleanReqs = (requirements || []).map((r) => ({
+    id: r.id || '',
+    label: r.label || '',
+    value: r.value || '',
+    category: r.category || 'general',
+  }));
+
+  const chatData = removeUndefined({
+    title: title || 'New verification',
+    requirements: cleanReqs,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+
+  if (customId) {
+    const ref = chatDoc(uid, customId);
+    await setDoc(ref, chatData, { merge: true });
+    return customId;
+  }
+
+  const col = chatsCollection(uid);
+  const docRef = await addDoc(col, chatData);
   return docRef.id;
+}
+
+export async function ensureChatExists(
+  uid: string,
+  chatId: string,
+  title: string = 'Product Verification',
+  requirements: Requirement[] = [],
+): Promise<void> {
+  if (!uid || !chatId || chatId.startsWith('demo-')) return;
+  const ref = chatDoc(uid, chatId);
+  const cleanReqs = (requirements || []).map((r) => ({
+    id: r.id || '',
+    label: r.label || '',
+    value: r.value || '',
+    category: r.category || 'general',
+  }));
+  await setDoc(
+    ref,
+    removeUndefined({
+      id: chatId,
+      title: title || 'Product Verification',
+      requirements: cleanReqs,
+      updatedAt: serverTimestamp(),
+      createdAt: serverTimestamp(),
+    }),
+    { merge: true },
+  );
 }
 
 export async function updateChat(
@@ -39,10 +199,14 @@ export async function updateChat(
   updates: Partial<Pick<Chat, 'title' | 'requirements'>>,
 ): Promise<void> {
   const ref = chatDoc(uid, chatId);
-  await updateDoc(ref, {
-    ...updates,
-    updatedAt: serverTimestamp(),
-  });
+  await setDoc(
+    ref,
+    removeUndefined({
+      ...updates,
+      updatedAt: serverTimestamp(),
+    }),
+    { merge: true },
+  );
 }
 
 export async function deleteChat(uid: string, chatId: string): Promise<void> {
@@ -60,8 +224,19 @@ export async function deleteChat(uid: string, chatId: string): Promise<void> {
 export function subscribeRecentChats(
   uid: string,
   callback: (chats: Chat[]) => void,
-  maxCount: number = 20,
+  maxCount: number = 30,
 ): () => void {
+  const mapDocToChat = (docSnap: any): Chat => {
+    const d = docSnap.data();
+    return {
+      id: docSnap.id,
+      title: d.title || 'Untitled',
+      requirements: d.requirements || [],
+      createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : d.createdAt ? new Date(d.createdAt) : new Date(),
+      updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt.toDate() : d.updatedAt ? new Date(d.updatedAt) : new Date(),
+    };
+  };
+
   const q = query(
     chatsCollection(uid),
     orderBy('updatedAt', 'desc'),
@@ -71,20 +246,23 @@ export function subscribeRecentChats(
   return onSnapshot(
     q,
     (snap) => {
-      const chats: Chat[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        return {
-          id: docSnap.id,
-          title: d.title || 'Untitled',
-          requirements: d.requirements || [],
-          createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : new Date(),
-          updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt.toDate() : new Date(),
-        };
-      });
+      const chats: Chat[] = snap.docs.map(mapDocToChat);
       callback(chats);
     },
     (err) => {
-      console.warn('subscribeRecentChats listener error:', err);
+      console.warn('subscribeRecentChats ordered listener error, falling back to unordered query:', err);
+      // Fallback in case orderBy is waiting for index or missing fields
+      try {
+        const fallbackQ = query(chatsCollection(uid), limit(maxCount));
+        onSnapshot(fallbackQ, (fallbackSnap) => {
+          const fallbackChats = fallbackSnap.docs
+            .map(mapDocToChat)
+            .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+          callback(fallbackChats);
+        });
+      } catch (fallbackErr) {
+        console.warn('subscribeRecentChats fallback error:', fallbackErr);
+      }
     },
   );
 }
@@ -95,18 +273,58 @@ export async function addChatMessage(
   message: Omit<ChatMessage, 'id' | 'createdAt'>,
 ): Promise<string> {
   const col = messagesCollection(uid, chatId);
-  const docRef = await addDoc(col, {
-    ...message,
+  const cleanedMessage = removeUndefined({
+    role: message.role,
+    type: message.type || 'text',
+    content: message.content || '',
+    ...(message.payload !== undefined ? { payload: message.payload } : {}),
+    ...(message.inferenceSource !== undefined ? { inferenceSource: message.inferenceSource } : {}),
+    ...(message.groundingMeta !== undefined ? { groundingMeta: message.groundingMeta } : {}),
+    ...(message.imageUrls !== undefined ? { imageUrls: message.imageUrls } : {}),
     createdAt: serverTimestamp(),
   });
 
-  // Touch chat updatedAt
+  const docRef = await addDoc(col, cleanedMessage);
+
+  // Touch chat updatedAt and update title if initial message
   const chatRef = chatDoc(uid, chatId);
-  await updateDoc(chatRef, {
+  const touchData: Record<string, any> = {
     updatedAt: serverTimestamp(),
-  });
+  };
+  if (message.role === 'user' && message.content) {
+    touchData.lastPrompt = message.content.slice(0, 100);
+  }
+
+  await setDoc(chatRef, touchData, { merge: true });
 
   return docRef.id;
+}
+
+export async function syncLocalChatsToFirestore(uid: string): Promise<void> {
+  if (!uid) return;
+  const local = getLocalChats();
+  if (!local || local.length === 0) return;
+
+  for (const chat of local) {
+    if (chat.id.startsWith('demo-')) continue;
+    try {
+      await ensureChatExists(uid, chat.id, chat.title, chat.requirements);
+      const msgs = getLocalChatMessages(chat.id);
+      for (const msg of msgs) {
+        await addChatMessage(uid, chat.id, {
+          role: msg.role,
+          type: msg.type,
+          content: msg.content,
+          payload: msg.payload,
+          inferenceSource: msg.inferenceSource,
+          groundingMeta: msg.groundingMeta,
+          imageUrls: msg.imageUrls,
+        });
+      }
+    } catch (err) {
+      console.warn(`Sync error for chat ${chat.id}:`, err);
+    }
+  }
 }
 
 export function subscribeChatMessages(
@@ -130,7 +348,7 @@ export function subscribeChatMessages(
           inferenceSource: d.inferenceSource,
           groundingMeta: d.groundingMeta,
           imageUrls: d.imageUrls,
-          createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : new Date(),
+          createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : d.createdAt ? new Date(d.createdAt) : new Date(),
         };
       });
       callback(messages);

@@ -48,6 +48,7 @@ export interface ChatMessage {
 
 export interface GroundingMetadata {
   searchEntryPointHtml?: string;
+  searchQueries?: string[];
   groundingChunks?: Array<{
     web?: { uri: string; title: string };
   }>;
@@ -75,12 +76,26 @@ export interface ClaimEvidence {
   sourceUrl?: string;
 }
 
+export interface SocialPlatformReview {
+  platform: 'reddit' | 'instagram' | 'twitter' | 'web';
+  sentimentScore: number;
+  mentionCount: number;
+  communityQuote: string;
+  communitySource: string;
+  sentimentTag: string;
+  sourceUrl?: string;
+}
+
 export interface ReviewSummary {
   topPros: string[];
   topCons: string[];
   recurringComplaints: string[];
   sampleSize: number;
   sourceBreakdown: Record<string, number>;
+  socialReviews?: SocialPlatformReview[];
+  redditSummary?: string;
+  instagramSummary?: string;
+  twitterSummary?: string;
 }
 
 export interface TrustScore {

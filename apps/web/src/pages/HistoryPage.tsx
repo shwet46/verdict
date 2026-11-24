@@ -4,6 +4,8 @@ import { useAuth } from '../contexts/AuthContext';
 import {
   subscribeRecentChats,
   deleteChat,
+  getLocalChats,
+  deleteLocalChat,
   type Chat,
 } from '@verdict/core';
 import {
@@ -23,7 +25,12 @@ export function HistoryPage() {
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setChats(getLocalChats());
+      const handleUpdate = () => setChats(getLocalChats());
+      window.addEventListener('verdict_chats_updated', handleUpdate);
+      return () => window.removeEventListener('verdict_chats_updated', handleUpdate);
+    }
     const unsubscribe = subscribeRecentChats(user.uid, (cList) => {
       setChats(cList);
     });
@@ -44,7 +51,11 @@ export function HistoryPage() {
   const handleDelete = async (e: React.MouseEvent, chatId: string) => {
     e.stopPropagation();
     if (!window.confirm('Delete this verification history?')) return;
-    if (!user) return;
+    if (!user) {
+      deleteLocalChat(chatId);
+      setChats(getLocalChats());
+      return;
+    }
     await deleteChat(user.uid, chatId);
   };
 

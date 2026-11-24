@@ -24,9 +24,19 @@ import { getFirebaseApp } from './app';
 
 let db: Firestore;
 
+const getDbId = (): string => {
+  if (typeof import.meta !== 'undefined' && import.meta.env?.VITE_FIREBASE_FIRESTORE_DATABASE_ID) {
+    return import.meta.env.VITE_FIREBASE_FIRESTORE_DATABASE_ID;
+  }
+  const proc = typeof globalThis !== 'undefined' ? (globalThis as any).process : undefined;
+  return proc?.env?.VITE_FIREBASE_FIRESTORE_DATABASE_ID || proc?.env?.FIRESTORE_DATABASE_ID || 'verdict';
+};
+
+export const FIRESTORE_DATABASE_ID = getDbId();
+
 export function getFirestoreDb(): Firestore {
   if (!db) {
-    db = getFirestore(getFirebaseApp());
+    db = getFirestore(getFirebaseApp(), FIRESTORE_DATABASE_ID);
   }
   return db;
 }

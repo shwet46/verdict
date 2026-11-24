@@ -20,7 +20,7 @@ export const semanticSearch = onCall(
     const type = request.data?.type || 'chats'; // 'chats' or 'items'
     const limitCount = Math.min(20, Math.max(1, request.data?.limit || 10));
     const uid = request.auth.uid;
-    const db = getFirestore();
+    const db = getFirestore(process.env.FIRESTORE_DATABASE_ID || 'verdict');
 
     // 1. Generate 768d query embedding
     const queryVector = await generateGeminiEmbedding(query);

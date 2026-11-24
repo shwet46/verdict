@@ -13,7 +13,7 @@ export const deleteUserData = onCall(
     }
 
     const uid = request.auth.uid;
-    const db = getFirestore();
+    const db = getFirestore(process.env.FIRESTORE_DATABASE_ID || 'verdict');
     const auth = getAuth();
 
     try {

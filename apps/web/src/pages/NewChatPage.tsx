@@ -6,6 +6,7 @@ import {
   createChat,
   addChatMessage,
   parseRequest,
+  saveLocalChat,
   type RoutingPreference,
 } from '@verdict/core';
 import {
@@ -20,34 +21,34 @@ const PROMPT_SUGGESTIONS = [
   {
     icon: MdOutlineDiamond,
     iconBg: 'bg-[#4285F4]/15 text-[#8AB4F8] border-[#4285F4]/20',
-    title: 'Hypoallergenic gold huggie hoops',
-    desc: 'Under $130, solid 14k or titanium, nickel-free',
+    title: 'Pinterest Stainless Steel Earrings',
+    desc: '316L anti-tarnish steel, hypoallergenic under ₹999, no green rust',
     query:
-      'Looking for daily 12mm hypoallergenic huggie hoops under $130 that will not irritate nickel-sensitive ears or turn green in the shower.',
+      'I want to buy earrings I saw on Pinterest. They must be good quality 316L stainless steel, hypoallergenic, safe for daily showers in humid Indian weather, and under ₹999 budget.',
   },
   {
     icon: MdDirectionsRun,
     iconBg: 'bg-[#34A853]/15 text-[#81C995] border-[#34A853]/20',
-    title: 'Wide-toe trail sneakers',
-    desc: 'Zero-drop with Vibram Megagrip outsoles',
+    title: 'Road Running Shoes on Myntra',
+    desc: 'Breathable road runners with responsive cushion under ₹3,500',
     query:
-      'Find wide-toe box zero-drop trail sneakers with Vibram Megagrip under $150.',
+      'Find durable running shoes for Indian roads with breathable mesh and good grip under ₹3,500 on Amazon.in or Myntra.',
   },
   {
     icon: MdSpa,
     iconBg: 'bg-[#FBBC04]/15 text-[#FDD663] border-[#FBBC04]/20',
-    title: 'Fragrance-free mineral SPF 50',
-    desc: 'Non-nano zinc oxide for sensitive skin',
+    title: 'Fragrance-free Indian SPF 50',
+    desc: 'Zero white-cast, non-comedogenic sunscreen on Nykaa under ₹600',
     query:
-      '100% mineral non-nano zinc oxide sunscreen SPF 50 fragrance-free for acne-prone skin.',
+      'Fragrance-free broad-spectrum SPF 50 sunscreen for humid weather under ₹600 on Nykaa or Amazon India.',
   },
   {
     icon: MdKeyboard,
     iconBg: 'bg-[#9B72CB]/15 text-[#C58AF9] border-[#9B72CB]/20',
-    title: '75% CNC mechanical keyboard',
-    desc: 'Anodized aluminum with QMK/VIA firmware',
+    title: 'Hot-swap Keyboard on Amazon.in',
+    desc: 'Hot-swappable mechanical keyboard with Red/Brown switches under ₹3,000',
     query:
-      '75% layout CNC anodized aluminum mechanical keyboard with QMK/VIA support under $180.',
+      'Hot-swappable mechanical keyboard with tactile or red switches under ₹3,000 on Amazon India (r/mkindia approved).',
   },
 ];
 
@@ -68,51 +69,50 @@ export function NewChatPage() {
 
     if (!user) {
       // Local session if guest
-      if (prompt.toLowerCase().includes('huggie')) {
-        navigate('/app/chat/demo-huggie');
-        return;
-      }
       const localId = `chat_${Date.now()}`;
-      navigate(`/app/chat/${localId}`);
+      saveLocalChat({
+        id: localId,
+        title: prompt.slice(0, 42) || 'Product Verification',
+        requirements: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      navigate(`/app/chat/${localId}`, {
+        state: { initialPrompt: prompt, initialImage: image, initialMode: mode },
+      });
       return;
     }
 
     setLoading(true);
 
     try {
-      const chatId = await createChat(
-        user.uid,
-        prompt.slice(0, 45) || 'Product Verification',
-      );
+      const title = prompt.slice(0, 45) || 'Product Verification';
+      const chatId = await createChat(user.uid, title);
 
-      await addChatMessage(user.uid, chatId, {
-        role: 'user',
-        type: 'text',
-        content: prompt,
-        imageUrls: image
-          ? [`data:${image.mimeType};base64,${image.base64}`]
-          : undefined,
+      saveLocalChat({
+        id: chatId,
+        title,
+        requirements: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
       });
 
-      const parseResult = await parseRequest(prompt, image, mode);
-
-      await addChatMessage(user.uid, chatId, {
-        role: 'model',
-        type: 'requirements',
-        content: parseResult.data.productDescription,
-        payload: {
-          requirements: parseResult.data.requirements,
-          needsClarification: parseResult.data.needsClarification,
-          suggestedQuestions: parseResult.data.suggestedQuestions,
-        },
-        inferenceSource: parseResult.inferenceSource,
+      navigate(`/app/chat/${chatId}`, {
+        state: { initialPrompt: prompt, initialImage: image, initialMode: mode },
       });
-
-      navigate(`/app/chat/${chatId}`);
     } catch (err: any) {
-      console.error('Failed to start chat:', err);
+      console.error('Failed to start chat in Firestore, using local fallback:', err);
       const fallbackId = `chat_${Date.now()}`;
-      navigate(`/app/chat/${fallbackId}`);
+      saveLocalChat({
+        id: fallbackId,
+        title: prompt.slice(0, 45) || 'Product Verification',
+        requirements: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      navigate(`/app/chat/${fallbackId}`, {
+        state: { initialPrompt: prompt, initialImage: image, initialMode: mode },
+      });
     } finally {
       setLoading(false);
     }
@@ -121,20 +121,13 @@ export function NewChatPage() {
   return (
     <div className="flex-1 flex flex-col justify-between h-screen overflow-hidden bg-[#131314]">
       {/* Top Header Bar */}
-      <header className="h-[52px] min-h-[52px] border-b border-[#1E1F20] px-4 sm:px-6 flex items-center justify-between shrink-0 bg-[#131314] select-none">
+      <header className="h-16 min-h-16 border-b border-[#444746]/40 px-4 sm:px-6 flex items-center justify-between shrink-0 bg-[#131314]/95 select-none">
         <div className="flex items-center gap-2">
           <VerdictLogo size={20} />
           <span className="font-semibold text-sm text-[#E3E3E3] tracking-tight">
             Verdict
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="text-xs text-[#8E918F] hover:text-[#E3E3E3] transition-colors cursor-pointer"
-        >
-          Landing page
-        </button>
       </header>
 
       {/* Center Gemini Greeting & Prompt Cards */}

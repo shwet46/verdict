@@ -29,11 +29,13 @@ const SHOPPING_INTERESTS = [
 ];
 
 const QUALITY_PREFERENCES = [
-  'Hypoallergenic materials (Nickel-Free / Titanium / 316L)',
-  'Prefer free returns (30+ days)',
-  'Avoid drop-shippers & white-label relabels',
-  'Organic / OEKO-TEX certified textiles',
-  'Repairable & modular electronics',
+  '316L Surgical Stainless Steel (Anti-Tarnish & Sweatproof for Indian Weather)',
+  'Hypoallergenic & Nickel-Free (Prevents green skin discoloration & itching)',
+  '7-day easy returns & verified replacement (Amazon.in / Myntra / Nykaa)',
+  'Avoid unverified brass core drop-shippers (e.g. Meesho cheap alloy copies)',
+  'BIS Hallmarked / Certified metal authenticity',
+  'Organic / GOTS certified textiles',
+  'Repairable & modular electronics (r/mkindia approved)',
 ];
 
 export function OnboardingPage() {
@@ -45,11 +47,11 @@ export function OnboardingPage() {
     'Jewelry & Accessories',
     'Tech & Gadgets',
   ]);
-  const [budgetMax, setBudgetMax] = useState<number>(50);
-  const [currency, setCurrency] = useState('USD');
+  const [budgetMax, setBudgetMax] = useState<number>(1000);
+  const [currency, setCurrency] = useState('INR');
   const [selectedPrefs, setSelectedPrefs] = useState<string[]>([
-    'Hypoallergenic materials (Nickel-Free / Titanium / 316L)',
-    'Prefer free returns (30+ days)',
+    '316L Surgical Stainless Steel (Anti-Tarnish & Sweatproof for Indian Weather)',
+    'Hypoallergenic & Nickel-Free (Prevents green skin discoloration & itching)',
   ]);
   const [routingPref, setRoutingPref] = useState<RoutingPreference>('auto');
 
@@ -96,31 +98,48 @@ export function OnboardingPage() {
   };
 
   const handleFinish = async () => {
-    if (!user) return;
+    const profile = {
+      interests: selectedInterests,
+      budget: { min: 0, max: budgetMax },
+      currency,
+      preferences: selectedPrefs,
+      routingPref,
+      onboardingComplete: true,
+      updatedAt: new Date().toISOString(),
+    };
 
     try {
-      await setDoc(
-        userDoc(user.uid),
-        {
-          uid: user.uid,
-          email: user.email || '',
-          displayName: user.displayName || 'Shopper',
-          photoURL: user.photoURL || null,
-          interests: selectedInterests,
-          budget: { min: 0, max: budgetMax },
-          currency,
-          preferences: selectedPrefs,
-          routingPref,
-          onboardingComplete: true,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true },
-      );
-    } catch (err) {
-      console.warn('Failed to save onboarding to Firestore:', err);
+      localStorage.setItem('verdict_user_profile', JSON.stringify(profile));
+      window.dispatchEvent(new CustomEvent('verdict_profile_updated', { detail: profile }));
+    } catch (e) {
+      console.warn('LocalStorage save error:', e);
     }
 
-    navigate('/app');
+    if (user) {
+      try {
+        await setDoc(
+          userDoc(user.uid),
+          {
+            uid: user.uid,
+            email: user.email || '',
+            displayName: user.displayName || 'Shopper',
+            photoURL: user.photoURL || null,
+            interests: selectedInterests,
+            budget: { min: 0, max: budgetMax },
+            currency,
+            preferences: selectedPrefs,
+            routingPref,
+            onboardingComplete: true,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      } catch (err) {
+        console.warn('Failed to save onboarding to Firestore:', err);
+      }
+    }
+
+    navigate('/app/trending');
   };
 
   return (
@@ -202,13 +221,13 @@ export function OnboardingPage() {
               <div>
                 <label className="text-xs text-[#8E918F] block mb-1">Typical Item Budget Cap</label>
                 <div className="flex items-center gap-1.5 p-2 rounded-xl bg-[#282A2C] border border-[#282A2C] text-xs">
-                  <span>$</span>
+                  <span>{currency === 'INR' ? '₹' : currency === 'EUR' ? '€' : currency === 'GBP' ? '£' : '$'}</span>
                   <input
                     type="number"
                     value={budgetMax}
                     onChange={(e) => setBudgetMax(Number(e.target.value))}
-                    min={5}
-                    max={5000}
+                    min={currency === 'INR' ? 100 : 5}
+                    max={currency === 'INR' ? 100000 : 5000}
                     className="w-full bg-transparent border-0 outline-none text-xs text-[#E3E3E3]"
                   />
                 </div>

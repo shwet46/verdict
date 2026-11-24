@@ -13,7 +13,7 @@ export const TRENDING_CATEGORIES = [
 ];
 
 export async function seedTrendingData() {
-  const db = getFirestore();
+  const db = getFirestore(process.env.FIRESTORE_DATABASE_ID || 'verdict');
   const now = new Date();
   const year = now.getFullYear();
   const weekNumber = Math.ceil(

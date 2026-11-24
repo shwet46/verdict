@@ -12,3 +12,4 @@ coverage/
 skills-lock.json
 gcloud-service-account.json
 ENV_SETUP.md
+.claude

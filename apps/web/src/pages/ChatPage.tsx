@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useParams, useNavigate, useLocation } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import {
   ChatInputPill,
@@ -15,9 +15,17 @@ import {
   subscribeChatMessages,
   addChatMessage,
   updateChat,
+  ensureChatExists,
   parseRequest,
   discoverProducts,
+  summarizeReviewsForListings,
   rankAndVerdict,
+  isConversationalQuery,
+  streamGeneralAssistantResponse,
+  getLocalChatMessages,
+  saveLocalChatMessage,
+  saveLocalChat,
+  getCloudModelName,
   type ChatMessage,
   type Requirement,
   type ProductVerdict,
@@ -28,91 +36,18 @@ import {
   MdCompareArrows,
 } from 'react-icons/md';
 
-// Exact demo messages matching the Gemini reference screenshot for demo-huggie
-const DEMO_HUGGIE_MESSAGES: ChatMessage[] = [
-  {
-    id: 'demo-msg-1',
-    role: 'user',
-    type: 'text',
-    content:
-      'Found this style on Pinterest. Looking for daily 12mm huggie hoops under $130 that will not irritate nickel-sensitive ears or turn green in the shower.',
-    imageUrls: [
-      'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=200&auto=format&fit=crop&q=80',
-    ],
-    payload: {
-      fileName: 'pinterest-huggie-reference.jpg',
-    },
-    createdAt: new Date(),
-  },
-  {
-    id: 'demo-msg-2',
-    role: 'model',
-    type: 'requirements',
-    content:
-      'I extracted your material, skin-safety, and budget requirements from the photo and note. Edit any chip below to re-run seller verification.',
-    inferenceSource: 'ON_DEVICE',
-    payload: {
-      customBadgeLabel: 'Gemini Nano (on-device) · 148ms',
-      requirements: [
-        {
-          id: 'req_1',
-          label: 'Material',
-          value: 'Solid 14k gold or ASTM F-136 titanium (no brass)',
-          category: 'material',
-        },
-        {
-          id: 'req_2',
-          label: 'Budget',
-          value: 'Under $130',
-          category: 'budget',
-        },
-        {
-          id: 'req_3',
-          label: 'Certifications',
-          value: 'Nickel-free / hypoallergenic verified',
-          category: 'certifications',
-        },
-        {
-          id: 'req_4',
-          label: 'Style',
-          value: '12mm sleeper huggie hoop',
-          category: 'style',
-        },
-        {
-          id: 'req_5',
-          label: 'Must-haves',
-          value: 'Free returns within 30 days',
-          category: 'must-haves',
-        },
-      ],
-    },
-    createdAt: new Date(),
-  },
-  {
-    id: 'demo-msg-3',
-    role: 'model',
-    type: 'verdict',
-    content:
-      'Checked 3 sellers across 2,520 buyer reviews and material disclosures. One solid 14k option passes every check; a popular $15 listing fails due to a brass core beneath flash plating.',
-    inferenceSource: 'IN_CLOUD',
-    payload: {
-      customBadgeLabel: 'Gemini 2.5 Flash + Search Grounding · 740ms',
-      showStatusCard: true,
-    },
-    createdAt: new Date(),
-  },
-];
-
 export function ChatPage() {
   const { id: chatId } = useParams<{ id: string }>();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [streamingText, setStreamingText] = useState('');
   const [activeStatusStep, setActiveStatusStep] = useState<number | null>(null);
   const [routingPref, setRoutingPref] = useState<RoutingPreference>('auto');
+  const [productDesc, setProductDesc] = useState<string>('Product Verification');
 
   // Comparison State
   const [compareList, setCompareList] = useState<ProductVerdict[]>([]);
@@ -123,11 +58,23 @@ export function ChatPage() {
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const initialPromptProcessedRef = useRef(false);
+  const lastImageRef = useRef<{ base64: string; mimeType: string } | undefined>(undefined);
 
-  // Subscribe to real messages in this chat or load demo
+  const formatBadgeLabel = (source: 'ON_DEVICE' | 'IN_CLOUD', withSearch = false) => {
+    if (source === 'ON_DEVICE') return 'Gemini Nano (on-device)';
+    const model = getCloudModelName();
+    const label = model === 'gemini-3.8-flash' ? 'Gemini 3.8 Flash' : model;
+    return withSearch ? `${label} + Search Grounding` : label;
+  };
+
+  // Load real messages from local storage (when signed out) or Firestore (when signed in)
   useEffect(() => {
-    if (chatId === 'demo-huggie') {
-      setMessages(DEMO_HUGGIE_MESSAGES);
+    initialPromptProcessedRef.current = false;
+
+    if (!user && chatId) {
+      const localMsgs = getLocalChatMessages(chatId);
+      setMessages(localMsgs);
       return;
     }
 
@@ -145,58 +92,149 @@ export function ChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingText, activeStatusStep]);
 
-  // Chat title derived from first message, demo name, or default
-  const firstUserMsg = messages.find((m) => m.role === 'user');
-  const chatTitle =
-    chatId === 'demo-huggie'
-      ? 'Hypoallergenic 12mm gold huggie hoops'
-      : firstUserMsg
-      ? firstUserMsg.content.slice(0, 48)
-      : 'Hypoallergenic 12mm gold huggie hoops';
+  // Helper to append assistant messages to state & Firestore
+  const appendAssistantMessage = async (msg: Omit<ChatMessage, 'id' | 'createdAt'>) => {
+    const fullMsg: ChatMessage = {
+      ...msg,
+      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      createdAt: new Date(),
+    };
 
-  // Full Verification Execution Pipeline
+    setMessages((prev) => [...prev, fullMsg]);
+
+    if (chatId) {
+      saveLocalChatMessage(chatId, fullMsg);
+    }
+
+    if (user && chatId) {
+      try {
+        await ensureChatExists(user.uid, chatId);
+        await addChatMessage(user.uid, chatId, msg);
+      } catch (e) {
+        console.warn('Failed to persist assistant message to Firestore:', e);
+      }
+    }
+  };
+
+  // Full 4-Step Live Verification Execution Pipeline:
+  // 1. Discover real matching products via Google Search Grounding (+ URL Context / Vision)
+  // 2. Research real product page, Reddit (without API key), and social media reviews
+  // 3. Evaluate constraints & issue Buy / Maybe / Skip verdicts
   const runFullVerification = async (
     desc: string,
     reqs: Requirement[],
     mode: RoutingPreference,
+    imageInput?: { base64: string; mimeType: string },
   ) => {
-    if (!user || !chatId) return;
-
     try {
       setActiveStatusStep(1);
-      const discoveryResult = await discoverProducts(desc, reqs, mode);
+      const discoveryResult = await discoverProducts(desc, reqs, mode, imageInput);
 
       setActiveStatusStep(2);
-      await new Promise((r) => setTimeout(r, 600));
+      let reviewsByUrl: Record<string, any> = {};
+      let reviewChunks: Array<{ web?: { uri: string; title: string } }> = [];
+      try {
+        const reviewResult = await summarizeReviewsForListings(
+          discoveryResult.data.listings,
+          mode,
+        );
+        reviewsByUrl = reviewResult.data;
+        reviewChunks = reviewResult.groundingMeta?.groundingChunks || [];
+      } catch (reviewErr) {
+        console.warn('Live review search warning:', reviewErr);
+      }
 
       setActiveStatusStep(3);
       const verdictResult = await rankAndVerdict(
         discoveryResult.data.listings,
         reqs,
         mode,
+        reviewsByUrl,
       );
 
       setActiveStatusStep(null);
 
-      await addChatMessage(user.uid, chatId, {
+      const listingCount = discoveryResult.data.listings.length;
+      const allVerdicts = Object.values(verdictResult.data.groupedVerdicts).flat();
+      const topPick = allVerdicts.find((v) => v.verdict === 'Buy') || allVerdicts[0];
+      const skipPick = allVerdicts.find((v) => v.verdict === 'Skip');
+
+      const formatPrice = (p: number, curr?: string) => {
+        if (!p || p <= 0) return 'see listing';
+        return curr === 'INR' ? `₹${p.toLocaleString('en-IN')}` : `$${p.toFixed(2)}`;
+      };
+
+      const budgetReq = reqs.find(
+        (r) => r.category === 'budget' || r.label.toLowerCase().includes('budget'),
+      );
+      let budgetText = '';
+      if (budgetReq && topPick) {
+        const topPriceStr = formatPrice(topPick.listing.price, topPick.listing.currency);
+        budgetText = `\n\n💰 **Budget Check (${budgetReq.value})**: ${
+          topPick.overBudget
+            ? `Closest verified match is ${topPriceStr} from **${topPick.listing.seller}**, which exceeds your stated cap.`
+            : `Top verified match from **${topPick.listing.seller}** (${topPriceStr}) aligns with your budget.`
+        }${
+          skipPick
+            ? ` Watch out for **${skipPick.listing.title}** (${skipPick.rationale}).`
+            : ''
+        }`;
+      }
+
+      const mergedChunks = [
+        ...(discoveryResult.groundingMeta?.groundingChunks || []),
+        ...reviewChunks,
+      ].filter(
+        (chunk, index, self) =>
+          chunk?.web?.uri &&
+          self.findIndex((c) => c.web?.uri === chunk.web?.uri) === index,
+      );
+
+      let dynamicResponse = `Found and audited ${listingCount} live product listings for **${desc}**:`;
+      if (topPick) {
+        const topListing = topPick.listing;
+        const formattedPrice = formatPrice(topListing.price, topListing.currency);
+        const redditRev = topPick.reviewSummary.socialReviews?.find(
+          (r) => r.platform === 'reddit',
+        );
+
+        dynamicResponse = `Audited ${listingCount} live products matching **${desc}** against your constraints, seller pages, and community discussions.
+
+🔍 **Top Match**: **${topListing.title}** on **${topListing.seller}** (${formattedPrice}) — Verdict: **${topPick.verdict}** (Trust score: **${topPick.trustScore.score}/100**).
+📱 **Reviews & Reddit Check**: ${
+          redditRev
+            ? `Found Reddit feedback in **${redditRev.communitySource}**: "${redditRev.communityQuote}"`
+            : topPick.reviewSummary.topPros.length > 0
+            ? `Top strengths reported across verified buyer/web reviews: ${topPick.reviewSummary.topPros.slice(0, 2).join('; ')}.`
+            : 'Verified specifications from live search results; review sample size on third-party forums was limited.'
+        }${budgetText}
+
+Click any product title or **View Real Product** link below to open the verified page:`;
+      }
+
+      await appendAssistantMessage({
         role: 'model',
         type: 'verdict',
-        content: `Checked sellers across buyer reviews and material disclosures against your requirements:`,
+        content: dynamicResponse,
         payload: {
           showStatusCard: true,
           groupedVerdicts: verdictResult.data.groupedVerdicts,
           searchSuggestionsHtml: discoveryResult.data.searchSuggestionsHtml,
+          customBadgeLabel: formatBadgeLabel(verdictResult.inferenceSource || 'IN_CLOUD', true),
         },
-        inferenceSource: verdictResult.inferenceSource,
-        groundingMeta: discoveryResult.groundingMeta,
+        inferenceSource: verdictResult.inferenceSource || 'IN_CLOUD',
+        groundingMeta: {
+          ...discoveryResult.groundingMeta,
+          groundingChunks: mergedChunks,
+        },
       });
     } catch (err: any) {
       console.error('Verification pipeline error:', err);
       setActiveStatusStep(null);
-      await addChatMessage(user.uid, chatId, {
+      await appendAssistantMessage({
         role: 'model',
         type: 'error',
-        content: `Verification encountered an issue: ${err.message || 'Please check your connection and retry.'}`,
+        content: `Could not complete live product verification:\n${err.message || 'Please check your connection and Firebase AI Logic setup.'}`,
         inferenceSource: 'IN_CLOUD',
       });
     }
@@ -210,60 +248,140 @@ export function ChatPage() {
   ) => {
     if ((!text.trim() && !image) || loading) return;
 
-    // Local optimistic append if guest or while awaiting Firestore
-    if (!user || !chatId || chatId.startsWith('demo-')) {
-      const localUserMsg: ChatMessage = {
-        id: `local-${Date.now()}`,
-        role: 'user',
-        type: 'text',
-        content: text,
-        imageUrls: image ? [`data:${image.mimeType};base64,${image.base64}`] : undefined,
-        createdAt: new Date(),
-      };
-      setMessages((prev) => [...prev, localUserMsg]);
-      return;
-    }
+    const effectiveText =
+      text.trim() || 'Identify the product in this photo and find real matching products with reviews.';
+    lastImageRef.current = image;
 
     setLoading(true);
     setStreamingText('');
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    try {
-      await addChatMessage(user.uid, chatId, {
-        role: 'user',
-        type: 'text',
-        content: text,
-        imageUrls: image ? [`data:${image.mimeType};base64,${image.base64}`] : undefined,
+    const userMsg: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      type: 'text',
+      content: effectiveText,
+      imageUrls: image ? [`data:${image.mimeType};base64,${image.base64}`] : undefined,
+      createdAt: new Date(),
+    };
+    setMessages((prev) => [...prev, userMsg]);
+
+    if (chatId) {
+      saveLocalChatMessage(chatId, userMsg);
+      saveLocalChat({
+        id: chatId,
+        title: effectiveText.slice(0, 42) || 'Product Verification',
+        requirements: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
       });
+    }
 
+    if (user && chatId) {
+      try {
+        await ensureChatExists(user.uid, chatId, effectiveText.slice(0, 42) || 'Product Verification');
+        await addChatMessage(user.uid, chatId, {
+          role: 'user',
+          type: 'text',
+          content: effectiveText,
+          imageUrls: image ? [`data:${image.mimeType};base64,${image.base64}`] : undefined,
+        });
+      } catch (e) {
+        console.warn('Failed to persist user message:', e);
+      }
+    }
+
+    // Conversational/educational queries (only when no image & no shopping intent)
+    if (isConversationalQuery(effectiveText) && !image) {
+      try {
+        setStreamingText('');
+        const res = await streamGeneralAssistantResponse(
+          effectiveText,
+          'You are Verdict, an expert AI shopping and product verification assistant. Provide a helpful, clear, and concise answer with objective evidence on materials, skin-safety, or shopping advice.',
+          mode,
+          (chunk) => setStreamingText(chunk),
+          controller.signal,
+        );
+
+        await appendAssistantMessage({
+          role: 'model',
+          type: 'text',
+          content: res.fullText,
+          inferenceSource: res.inferenceSource || 'IN_CLOUD',
+          payload: {
+            customBadgeLabel: formatBadgeLabel(res.inferenceSource || 'IN_CLOUD', false),
+          },
+        });
+      } catch (err: any) {
+        if (err.name !== 'AbortError') {
+          await appendAssistantMessage({
+            role: 'model',
+            type: 'error',
+            content: `AI response could not be generated:\n${err.message || 'Please check Firebase AI Logic setup.'}`,
+            inferenceSource: 'IN_CLOUD',
+          });
+        }
+      } finally {
+        setLoading(false);
+        setStreamingText('');
+        abortControllerRef.current = null;
+      }
+      return;
+    }
+
+    // Live 4-step Product Verification Pipeline
+    try {
       setActiveStatusStep(0);
-      const parseResult = await parseRequest(text, image, mode);
+      const parseResult = await parseRequest(effectiveText, image, mode);
+      setProductDesc(parseResult.data.productDescription);
 
-      await addChatMessage(user.uid, chatId, {
+      if (user && chatId) {
+        updateChat(user.uid, chatId, {
+          title: parseResult.data.productDescription.slice(0, 48),
+          requirements: parseResult.data.requirements,
+        }).catch(() => {});
+      }
+
+      const hasUrl =
+        effectiveText.includes('http://') ||
+        effectiveText.includes('https://') ||
+        effectiveText.includes('www.');
+      const contentNotice = hasUrl
+        ? `Auditing ${parseResult.data.productDescription}. Extracted product & constraint details below:`
+        : `Analyzed constraints for ${parseResult.data.productDescription}. Edit any constraint chip below to re-search:`;
+
+      await appendAssistantMessage({
         role: 'model',
         type: 'requirements',
-        content: parseResult.data.productDescription,
+        content: contentNotice,
         payload: {
+          productDescription: parseResult.data.productDescription,
           requirements: parseResult.data.requirements,
           needsClarification: parseResult.data.needsClarification,
           suggestedQuestions: parseResult.data.suggestedQuestions,
+          customBadgeLabel: formatBadgeLabel(parseResult.inferenceSource || 'IN_CLOUD', false),
         },
-        inferenceSource: parseResult.inferenceSource,
+        inferenceSource: parseResult.inferenceSource || 'IN_CLOUD',
       });
 
-      await runFullVerification(
-        parseResult.data.productDescription,
-        parseResult.data.requirements,
-        mode,
-      );
+      if (parseResult.data.needsClarification && parseResult.data.suggestedQuestions?.length) {
+        setActiveStatusStep(null);
+      } else {
+        await runFullVerification(
+          parseResult.data.productDescription,
+          parseResult.data.requirements,
+          mode,
+          image,
+        );
+      }
     } catch (err: any) {
       console.error('Message failed:', err);
       if (err.name !== 'AbortError') {
-        await addChatMessage(user.uid, chatId, {
+        await appendAssistantMessage({
           role: 'model',
           type: 'error',
-          content: 'Verification request could not be completed. Please try again.',
+          content: `Request analysis failed:\n${err.message || 'Please check your connection and Firebase AI Logic configuration.'}`,
           inferenceSource: 'IN_CLOUD',
         });
       }
@@ -275,6 +393,20 @@ export function ChatPage() {
     }
   };
 
+  // Auto-run initial prompt if passed via navigation state
+  useEffect(() => {
+    const initialPrompt = (location.state as any)?.initialPrompt;
+    const initialImage = (location.state as any)?.initialImage;
+    if ((initialPrompt || initialImage) && !initialPromptProcessedRef.current) {
+      initialPromptProcessedRef.current = true;
+      handleSendMessage(
+        initialPrompt || '',
+        initialImage,
+        (location.state as any)?.initialMode || 'auto',
+      );
+    }
+  }, [location.state]);
+
   const handleStop = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -285,13 +417,17 @@ export function ChatPage() {
   };
 
   const handleUpdateRequirements = async (updatedReqs: Requirement[]) => {
-    if (!user || !chatId) return;
-    await updateChat(user.uid, chatId, { requirements: updatedReqs });
+    if (user && chatId) {
+      await updateChat(user.uid, chatId, { requirements: updatedReqs });
+    }
 
     const lastReqMsg = [...messages].reverse().find((m) => m.type === 'requirements');
-    const desc = lastReqMsg?.content || 'Product Verification';
+    const desc =
+      (lastReqMsg?.payload?.productDescription as string) ||
+      productDesc ||
+      'Product Verification';
     setLoading(true);
-    await runFullVerification(desc, updatedReqs, routingPref);
+    await runFullVerification(desc, updatedReqs, routingPref, lastImageRef.current);
     setLoading(false);
   };
 
@@ -300,12 +436,15 @@ export function ChatPage() {
     const existingReqs: Requirement[] = (lastReqMsg?.payload?.requirements as Requirement[]) || [];
     const newReqs = [...existingReqs, req];
 
-    if (!user || !chatId) return;
-    await addChatMessage(user.uid, chatId, {
+    await appendAssistantMessage({
       role: 'model',
       type: 'requirements',
       content: 'Updated constraints:',
-      payload: { requirements: newReqs },
+      payload: {
+        productDescription: (lastReqMsg?.payload?.productDescription as string) || productDesc,
+        requirements: newReqs,
+        customBadgeLabel: formatBadgeLabel('ON_DEVICE', false),
+      },
       inferenceSource: 'ON_DEVICE',
     });
     await handleUpdateRequirements(newReqs);
@@ -316,12 +455,15 @@ export function ChatPage() {
     const existingReqs: Requirement[] = (lastReqMsg?.payload?.requirements as Requirement[]) || [];
     const newReqs = existingReqs.filter((r) => r.id !== reqId);
 
-    if (!user || !chatId) return;
-    await addChatMessage(user.uid, chatId, {
+    await appendAssistantMessage({
       role: 'model',
       type: 'requirements',
       content: 'Removed requirement:',
-      payload: { requirements: newReqs },
+      payload: {
+        productDescription: (lastReqMsg?.payload?.productDescription as string) || productDesc,
+        requirements: newReqs,
+        customBadgeLabel: formatBadgeLabel('ON_DEVICE', false),
+      },
       inferenceSource: 'ON_DEVICE',
     });
     await handleUpdateRequirements(newReqs);
@@ -350,17 +492,20 @@ export function ChatPage() {
     setSavedUrls(nextSaved);
   };
 
+  const firstUserMsg = messages.find((m) => m.role === 'user');
+  const chatTitle = firstUserMsg
+    ? firstUserMsg.content.slice(0, 48)
+    : 'Product Verification';
+
   return (
     <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#131314]">
-      {/* Top Header Bar matching reference screenshot */}
-      <header className="h-[52px] min-h-[52px] border-b border-[#1E1F20] px-4 sm:px-6 flex items-center justify-between shrink-0 select-none bg-[#131314] z-10">
+      <header className="h-16 min-h-16 border-b border-[#444746]/40 px-4 sm:px-6 flex items-center justify-between shrink-0 select-none bg-[#131314]/95 z-10">
         <div className="flex items-center gap-3 min-w-0">
           <h2 className="text-sm font-normal text-[#E3E3E3] truncate max-w-xs sm:max-w-md">
             {chatTitle}
           </h2>
         </div>
 
-        {/* Header Right Actions */}
         <div className="flex items-center gap-4 shrink-0">
           {compareList.length > 0 && (
             <button
@@ -372,20 +517,11 @@ export function ChatPage() {
               <span>Compare ({compareList.length})</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={() => navigate('/')}
-            className="text-xs text-[#8E918F] hover:text-[#E3E3E3] transition-colors cursor-pointer"
-          >
-            Landing page
-          </button>
         </div>
       </header>
 
-      {/* Scrollable Conversation Stream */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-8 py-6">
-        <div className="mx-auto w-full max-w-[760px] space-y-6 sm:space-y-8 pb-10">
+      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+        <div className="mx-auto w-full max-w-3xl space-y-6 pb-10 sm:space-y-8">
           {messages.length === 0 ? (
             <div className="text-center py-20 sm:py-28 space-y-3.5">
               <div className="w-14 h-14 rounded-2xl bg-[#1E1F20] border border-[#282A2C] flex items-center justify-center text-[#8AB4F8] mx-auto shadow-sm">
@@ -393,7 +529,7 @@ export function ChatPage() {
               </div>
               <h3 className="text-lg font-medium text-[#E3E3E3]">Ready for product verification</h3>
               <p className="text-sm text-[#8E918F] max-w-md mx-auto leading-relaxed">
-                Describe a product, paste a shopping link, or drop a photo below to audit seller claims and check reviews against your constraints.
+                Describe a product with your constraints (budget, material, size), paste a link, or upload a photo to search live listings and Reddit/web reviews.
               </p>
             </div>
           ) : (
@@ -410,7 +546,6 @@ export function ChatPage() {
                 );
               }
 
-              // Model message
               const reqs = msg.payload?.requirements as Requirement[] | undefined;
               const suggestedQuestions = msg.payload?.suggestedQuestions as string[] | undefined;
               const groupedVerdicts = msg.payload?.groupedVerdicts as Record<string, ProductVerdict[]> | undefined;
@@ -428,9 +563,13 @@ export function ChatPage() {
                   groundingMeta={msg.groundingMeta}
                   suggestionChips={suggestedQuestions}
                   onSelectSuggestion={(sug) => handleSendMessage(sug, undefined, routingPref)}
-                  onRetry={() => handleSendMessage('Re-verify this product with stricter criteria', undefined, routingPref)}
+                  onRetry={() => {
+                    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+                    if (lastUser) {
+                      handleSendMessage(lastUser.content, lastImageRef.current, routingPref);
+                    }
+                  }}
                 >
-                  {/* Requirements chip bar */}
                   {reqs && reqs.length > 0 && (
                     <RequirementChipsBar
                       requirements={reqs}
@@ -440,19 +579,15 @@ export function ChatPage() {
                     />
                   )}
 
-                  {/* 4-step Verification checklist card */}
-                  {showStatusCard && (
-                    <StatusStream isCompleted={true} />
-                  )}
+                  {showStatusCard && <StatusStream isCompleted={true} />}
 
-                  {/* Grouped Verdict Cards per seller */}
                   {groupedVerdicts && Object.keys(groupedVerdicts).length > 0 && (
                     <div className="space-y-6 pt-3">
                       {Object.entries(groupedVerdicts).map(([domain, items]) => (
                         <div key={domain} className="space-y-3.5">
                           <div className="flex items-center justify-between px-1">
                             <span className="text-xs font-semibold text-[#8E918F] uppercase tracking-wider">
-                              Top Verified at {domain} ({items.length})
+                              Verified at {domain} ({items.length})
                             </span>
                           </div>
 
@@ -477,14 +612,12 @@ export function ChatPage() {
             })
           )}
 
-          {/* Active Live Status Step Stream */}
           {activeStatusStep !== null && (
             <div className="w-full">
               <StatusStream currentStepIndex={activeStatusStep} />
             </div>
           )}
 
-          {/* Active Streaming Response */}
           {streamingText && (
             <AssistantMessage
               content={streamingText}
@@ -502,7 +635,6 @@ export function ChatPage() {
         </div>
       </div>
 
-      {/* Comparison Modal */}
       {showCompareModal && (
         <ComparisonModal
           products={compareList}
@@ -516,7 +648,6 @@ export function ChatPage() {
         />
       )}
 
-      {/* Floating Bottom Input Pill matching reference screenshot */}
       <div className="w-full shrink-0 bg-gradient-to-t from-[#131314] via-[#131314]/95 to-transparent pt-3 pb-1 z-20">
         <ChatInputPill
           onSendMessage={handleSendMessage}
@@ -524,7 +655,7 @@ export function ChatPage() {
           isLoading={loading}
           routingPref={routingPref}
           onRoutingChange={setRoutingPref}
-          placeholder="Describe what you want to buy, paste a link, or attach a product photo..."
+          placeholder="Describe what you want to buy, add budget/material constraints, paste a link, or attach a photo..."
         />
       </div>
     </div>

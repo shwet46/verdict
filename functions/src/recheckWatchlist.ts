@@ -6,7 +6,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
  * Checks watchlist items for price drops.
  */
 export async function executeWatchlistPriceCheck() {
-  const db = getFirestore();
+  const db = getFirestore(process.env.FIRESTORE_DATABASE_ID || 'verdict');
   const watchlistSnap = await db.collectionGroup('watchlist').get();
 
   let updatedCount = 0;

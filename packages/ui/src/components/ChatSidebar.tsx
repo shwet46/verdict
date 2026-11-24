@@ -11,6 +11,7 @@ import {
   MdTune,
   MdDelete,
   MdLogout,
+  MdChatBubbleOutline,
 } from 'react-icons/md';
 import { VerdictLogo } from './VerdictLogo';
 import type { Chat } from '@verdict/core';
@@ -96,7 +97,7 @@ export function ChatSidebar({
       }`}
       style={{
         width: collapsed ? 68 : width,
-        borderRight: '1px solid #1E1F20',
+        borderRight: '1px solid rgba(68,71,70,0.40)',
       }}
     >
       {/* Top Header & New Chat Action */}
@@ -168,29 +169,47 @@ export function ChatSidebar({
         {!collapsed ? (
           /* EXPANDED VIEW */
           <>
-            {/* Recent Chats Section */}
-            {chats.length > 0 && (
-              <div className="space-y-1">
-                <div className="text-[11px] font-medium px-3.5 pt-1 pb-1 text-[#8E918F]">
-                  Recent
-                </div>
-                <div className="space-y-0.5">
+            {/* Chat History Section */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between px-3.5 pt-1 pb-1">
+                <span className="text-[11px] font-medium tracking-wide uppercase text-[#8E918F]">
+                  Chat History
+                </span>
+                {chats.length > 0 && (
+                  <span className="text-[10px] text-[#8E918F] bg-[#1E1F20] px-1.5 py-0.5 rounded-full border border-[#282A2C]">
+                    {chats.length}
+                  </span>
+                )}
+              </div>
+
+              {chats.length > 0 ? (
+                <div className="space-y-0.5 max-h-[340px] overflow-y-auto pr-1">
                   {chats.map((chat) => {
                     const isActive = chat.id === activeChatId;
                     return (
                       <div
                         key={chat.id}
                         onClick={() => onSelectChat(chat.id)}
-                        className={`group flex items-center justify-between px-3.5 py-2 rounded-full cursor-pointer text-xs transition-colors ${
+                        className={`group relative flex items-center justify-between px-3.5 py-2 rounded-full cursor-pointer text-xs transition-colors ${
                           isActive
-                            ? 'bg-[#282A2C] text-[#E3E3E3] font-normal'
+                            ? 'bg-[#282A2C] text-[#8AB4F8] font-medium'
                             : 'text-[#C4C7C5] hover:bg-[#1E1F20] hover:text-[#E3E3E3]'
                         }`}
                         title={chat.title}
                       >
-                        <span className="truncate max-w-[190px] leading-snug">
-                          {chat.title}
-                        </span>
+                        <div className="flex items-center gap-2.5 min-w-0 pr-1">
+                          <MdChatBubbleOutline
+                            size={14}
+                            className={`shrink-0 ${
+                              isActive
+                                ? 'text-[#8AB4F8]'
+                                : 'text-[#8E918F] group-hover:text-[#C4C7C5]'
+                            }`}
+                          />
+                          <span className="truncate max-w-[170px] leading-snug">
+                            {chat.title}
+                          </span>
+                        </div>
 
                         {onDeleteChat && (
                           <button
@@ -199,8 +218,9 @@ export function ChatSidebar({
                               e.stopPropagation();
                               onDeleteChat(chat.id);
                             }}
-                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-[#8E918F] hover:text-[#EA4335] transition-opacity cursor-pointer"
+                            className="opacity-0 group-hover:opacity-100 p-1 rounded text-[#8E918F] hover:text-[#EA4335] hover:bg-[#282A2C] transition-all cursor-pointer shrink-0 ml-1"
                             title="Delete chat"
+                            aria-label={`Delete ${chat.title}`}
                           >
                             <MdDelete size={14} />
                           </button>
@@ -209,8 +229,19 @@ export function ChatSidebar({
                     );
                   })}
                 </div>
-              </div>
-            )}
+              ) : (
+                <div className="px-3.5 py-3 text-center rounded-2xl border border-dashed border-[#282A2C]/60 bg-[#1E1F20]/30 space-y-1">
+                  <p className="text-[11px] text-[#8E918F]">No chat history yet</p>
+                  <button
+                    type="button"
+                    onClick={onNewChat}
+                    className="text-[11px] text-[#8AB4F8] hover:underline cursor-pointer font-medium"
+                  >
+                    Start a verification
+                  </button>
+                </div>
+              )}
+            </div>
 
             {/* Workspace Navigation Items */}
             <div className="space-y-1">

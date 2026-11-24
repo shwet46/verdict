@@ -12,6 +12,7 @@ import {
 import {
   parseRequest,
   discoverProducts,
+  summarizeReviewsForListings,
   rankAndVerdict,
   type ChatMessage,
   type ProductVerdict,
@@ -110,23 +111,32 @@ function SidePanelApp() {
       };
       setMessages((prev) => [...prev, reqMsg]);
 
-      // Step 1: Discover products
+      // Step 1: Discover real products
       setActiveStep(1);
       const discoveryRes = await discoverProducts(
         parseRes.data.productDescription,
         parseRes.data.requirements,
         mode,
+        image,
       );
 
-      // Step 2 & 3: Claims & Verdict
+      // Step 2: Fetch real product page, Reddit & social reviews
       setActiveStep(2);
-      await new Promise((r) => setTimeout(r, 500));
-      setActiveStep(3);
+      let reviewsByUrl: Record<string, any> = {};
+      try {
+        const revRes = await summarizeReviewsForListings(discoveryRes.data.listings, mode);
+        reviewsByUrl = revRes.data;
+      } catch (e) {
+        console.warn('Extension review search warning:', e);
+      }
 
+      // Step 3: Verdict adjudication
+      setActiveStep(3);
       const verdictRes = await rankAndVerdict(
         discoveryRes.data.listings,
         parseRes.data.requirements,
         mode,
+        reviewsByUrl,
       );
 
       setActiveStep(null);

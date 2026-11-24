@@ -13,6 +13,7 @@
     "build:functions": "pnpm --filter @verdict/functions build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "test:model": "pnpm --filter @verdict/core test:model",
     "lint": "pnpm -r lint",
     "clean": "pnpm -r clean"
   },

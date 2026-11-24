@@ -136,14 +136,14 @@ export function ChatInputPill({
 
   return (
     <div
-      className={`mx-auto w-full max-w-[860px] px-3 pb-4 pt-1 select-none sm:px-4 sm:pb-5 ${className}`}
+      className={`mx-auto w-full max-w-2xl px-4 pb-3 pt-1 select-none sm:px-5 ${className}`}
     >
       {/* Floating Gemini-style Input Container */}
       <div
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`relative rounded-[22px] border bg-[#1E1F20] transition-all duration-200 shadow-lg shadow-black/20 ${
+        className={`relative rounded-[28px] border bg-[#1E1F20] transition-all duration-200 ${
           isDragging
             ? 'border-[#4285F4] bg-[#282A2C]/80 ring-2 ring-[#4285F4]/30'
             : 'border-[#282A2C]'
@@ -257,7 +257,7 @@ export function ChatInputPill({
                   ? 'bg-[#282A2C] text-[#C58AF9] border border-[#3C4043]'
                   : 'text-[#8E918F] hover:text-[#C4C7C5] hover:bg-[#282A2C]/60 border border-transparent'
               }`}
-              title="Cloud: Gemini 2.5 Flash with Search Grounding"
+              title="Cloud: Gemini 3.8 Flash with Search Grounding"
             >
               <MdCloudQueue
                 size={15}

@@ -11,28 +11,6 @@ import {
 } from '@verdict/core';
 import { MdAdd, MdDashboard, MdClose } from 'react-icons/md';
 
-const DEMO_BOARDS: Board[] = [
-  {
-    id: 'demo-summer-jewelry',
-    name: 'Summer Jewelry',
-    coverUrls: [
-      'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=500&auto=format&fit=crop&q=80',
-    ],
-    itemCount: 4,
-    createdAt: new Date(),
-  },
-  {
-    id: 'demo-ergonomics',
-    name: 'Work From Home Gear',
-    coverUrls: [
-      'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=500&auto=format&fit=crop&q=80',
-    ],
-    itemCount: 2,
-    createdAt: new Date(),
-  },
-];
-
 export function BoardsPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -43,15 +21,11 @@ export function BoardsPage() {
 
   useEffect(() => {
     if (!user) {
-      setBoards(DEMO_BOARDS);
+      setBoards([]);
       return;
     }
     const unsubscribe = subscribeUserBoards(user.uid, (bList) => {
-      if (bList.length === 0) {
-        setBoards(DEMO_BOARDS);
-      } else {
-        setBoards(bList);
-      }
+      setBoards(bList);
     });
     return unsubscribe;
   }, [user]);
