@@ -11,6 +11,7 @@ export { UserMessageBubble } from './components/UserMessageBubble';
 export { RequirementChipsBar } from './components/RequirementChipsBar';
 export { StatusStream, VERDICT_STEPS } from './components/StatusStream';
 export { AssistantMessage } from './components/AssistantMessage';
+export { MarkdownContent } from './components/MarkdownContent';
 export { VerdictCard } from './components/VerdictCard';
 export { ComparisonModal } from './components/ComparisonModal';
 export { BoardCard } from './components/BoardCard';

@@ -1,5 +1,5 @@
-import React from 'react';
-import { MdClose, MdCheckCircle, MdWarning, MdCancel } from 'react-icons/md';
+import React, { useState } from 'react';
+import { MdClose } from 'react-icons/md';
 import { VerdictBadge } from './VerdictBadge';
 import type { ProductVerdict } from '@verdict/core';
 
@@ -14,7 +14,16 @@ export function ComparisonModal({
   onClose,
   onRemoveFromCompare,
 }: ComparisonModalProps) {
+  const [failedImages, setFailedImages] = useState<Record<number, boolean>>({});
+
   if (products.length === 0) return null;
+
+  const formatMoney = (amount: number, currency?: string) => {
+    if (!amount || amount <= 0) return '—';
+    return currency === 'INR'
+      ? `₹${Math.round(amount).toLocaleString('en-IN')}`
+      : `$${amount.toFixed(2)}`;
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
@@ -54,27 +63,38 @@ export function ComparisonModal({
               <div className="text-xs font-semibold text-[var(--v-text-muted)] uppercase tracking-wider self-center">
                 Product
               </div>
-              {products.map((p, i) => (
-                <div key={i} className="space-y-2 relative">
-                  <button
-                    type="button"
-                    onClick={() => onRemoveFromCompare(i)}
-                    className="absolute top-1 right-1 z-10 p-1 rounded-full bg-black/60 text-white hover:text-[var(--v-red)]"
-                    title="Remove from comparison"
-                  >
-                    <MdClose size={14} />
-                  </button>
-                  <img
-                    src={p.listing.imageUrl}
-                    alt={p.listing.title}
-                    className="w-full h-32 object-cover rounded-xl border border-[#282A2C]"
-                  />
-                  <div className="font-semibold text-xs text-[var(--v-text-primary)] line-clamp-2">
-                    {p.listing.title}
+              {products.map((p, i) => {
+                const hasImage = Boolean(
+                  p.listing.imageUrl &&
+                    /^https?:\/\//i.test(p.listing.imageUrl.trim()) &&
+                    !failedImages[i],
+                );
+                return (
+                  <div key={i} className="space-y-2 relative">
+                    <button
+                      type="button"
+                      onClick={() => onRemoveFromCompare(i)}
+                      className="absolute top-1 right-1 z-10 p-1 rounded-full bg-black/60 text-white hover:text-[var(--v-red)]"
+                      title="Remove from comparison"
+                    >
+                      <MdClose size={14} />
+                    </button>
+                    {hasImage && (
+                      <img
+                        src={p.listing.imageUrl}
+                        alt={p.listing.title}
+                        referrerPolicy="no-referrer"
+                        onError={() => setFailedImages((prev) => ({ ...prev, [i]: true }))}
+                        className="w-full h-32 object-cover rounded-xl border border-[#282A2C]"
+                      />
+                    )}
+                    <div className="font-semibold text-xs text-[var(--v-text-primary)] line-clamp-2 pr-6">
+                      {p.listing.title}
+                    </div>
+                    <VerdictBadge verdict={p.verdict} />
                   </div>
-                  <VerdictBadge verdict={p.verdict} />
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Row 2: Price & Total Cost */}
@@ -90,11 +110,14 @@ export function ComparisonModal({
               {products.map((p, i) => (
                 <div key={i} className="space-y-0.5">
                   <div className="font-bold text-sm text-[var(--v-text-primary)]">
-                    ${p.listing.price.toFixed(2)}
+                    {formatMoney(p.listing.price, p.listing.currency)}
                   </div>
-                  <div className="text-[11px] text-[var(--v-text-muted)]">
-                    Total: ${p.totalCost.toFixed(2)} ({p.listing.shipping})
-                  </div>
+                  {p.totalCost > 0 && (
+                    <div className="text-[11px] text-[var(--v-text-muted)]">
+                      Total: {formatMoney(p.totalCost, p.listing.currency)}
+                      {p.listing.shipping ? ` (${p.listing.shipping})` : ''}
+                    </div>
+                  )}
                   {p.overBudget && (
                     <span className="text-[10px] text-[var(--v-yellow)] font-medium">Over budget</span>
                   )}

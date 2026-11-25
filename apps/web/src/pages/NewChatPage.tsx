@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { ChatInputPill, VerdictLogo } from '@verdict/ui';
@@ -57,6 +57,7 @@ export function NewChatPage() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [routingPref, setRoutingPref] = useState<RoutingPreference>('auto');
+  const startingRef = useRef(false);
 
   const firstName = user?.displayName ? user.displayName.split(' ')[0] : 'there';
 
@@ -65,7 +66,8 @@ export function NewChatPage() {
     image?: { base64: string; mimeType: string },
     mode: RoutingPreference = 'auto',
   ) => {
-    if (!prompt.trim() && !image) return;
+    if ((!prompt.trim() && !image) || startingRef.current) return;
+    startingRef.current = true;
 
     if (!user) {
       // Local session if guest
@@ -115,6 +117,7 @@ export function NewChatPage() {
       });
     } finally {
       setLoading(false);
+      startingRef.current = false;
     }
   };
 

@@ -15,7 +15,7 @@ export function UserMessageBubble({
   className = '',
 }: UserMessageBubbleProps) {
   const hasImages = imageUrls && imageUrls.length > 0;
-  const fileName = imageFileName || 'pinterest-huggie-reference.jpg';
+  const fileName = imageFileName || 'Uploaded image';
 
   return (
     <div className={`w-full my-6 select-none ${className}`}>

@@ -36,6 +36,47 @@ import {
   MdCompareArrows,
 } from 'react-icons/md';
 
+function mergeAndDedupeMessages(
+  localMsgs: ChatMessage[],
+  prevMsgs: ChatMessage[],
+  remoteMsgs: ChatMessage[],
+): ChatMessage[] {
+  const byId = new Map<string, ChatMessage>();
+  for (const m of localMsgs) byId.set(m.id, m);
+  for (const m of prevMsgs) byId.set(m.id, m);
+
+  for (const m of remoteMsgs) {
+    const mTime = new Date(m.createdAt).getTime();
+    const mImg = m.imageUrls?.[0] || '';
+    for (const [existingId, existing] of byId.entries()) {
+      if (existingId === m.id) continue;
+      const sameCore =
+        existing.role === m.role &&
+        existing.type === m.type &&
+        existing.content === m.content &&
+        (existing.imageUrls?.[0] || '') === mImg;
+      if (!sameCore) continue;
+
+      const isOptimisticLocalId =
+        existingId.startsWith('user-') || existingId.startsWith('msg-');
+      const existingTime = new Date(existing.createdAt).getTime();
+      const closeInTime =
+        !Number.isNaN(mTime) &&
+        !Number.isNaN(existingTime) &&
+        Math.abs(mTime - existingTime) < 120_000;
+
+      if (isOptimisticLocalId || closeInTime) {
+        byId.delete(existingId);
+      }
+    }
+    byId.set(m.id, m);
+  }
+
+  return Array.from(byId.values()).sort(
+    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+  );
+}
+
 export function ChatPage() {
   const { id: chatId } = useParams<{ id: string }>();
   const { user } = useAuth();
@@ -61,6 +102,7 @@ export function ChatPage() {
   const processedInitialKeysRef = useRef<Set<string>>(new Set());
   const inFlightRef = useRef(false);
   const lastImageRef = useRef<{ base64: string; mimeType: string } | undefined>(undefined);
+  const prevChatIdRef = useRef<string | undefined>(chatId);
 
   const formatBadgeLabel = (source: 'ON_DEVICE' | 'IN_CLOUD', withSearch = false) => {
     if (source === 'ON_DEVICE') return 'Gemini Nano (on-device)';
@@ -68,6 +110,26 @@ export function ChatPage() {
     const label = model === 'gemini-3.8-flash' ? 'Gemini 3.8 Flash' : model;
     return withSearch ? `${label} + Search Grounding` : label;
   };
+
+  // Reset transient per-chat state when switching between chats
+  useEffect(() => {
+    if (prevChatIdRef.current !== chatId) {
+      prevChatIdRef.current = chatId;
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+        abortControllerRef.current = null;
+      }
+      inFlightRef.current = false;
+      setLoading(false);
+      setStreamingText('');
+      setActiveStatusStep(null);
+      setCompareList([]);
+      setShowCompareModal(false);
+      setSavedUrls(new Set());
+      setProductDesc('Product Verification');
+      lastImageRef.current = undefined;
+    }
+  }, [chatId]);
 
   // Load real messages from local storage + Firestore without ever wiping optimistic/in-flight messages
   useEffect(() => {
@@ -85,27 +147,7 @@ export function ChatPage() {
     const unsubscribe = subscribeChatMessages(user.uid, chatId, (remoteMsgs) => {
       if (remoteMsgs.length === 0) return;
       const latestLocal = getLocalChatMessages(chatId);
-      setMessages((prev) => {
-        const byId = new Map<string, ChatMessage>();
-        for (const m of latestLocal) byId.set(m.id, m);
-        for (const m of prev) byId.set(m.id, m);
-        for (const m of remoteMsgs) {
-          for (const [existingId, existing] of byId.entries()) {
-            if (
-              existingId !== m.id &&
-              existing.role === m.role &&
-              existing.type === m.type &&
-              existing.content === m.content
-            ) {
-              byId.delete(existingId);
-            }
-          }
-          byId.set(m.id, m);
-        }
-        return Array.from(byId.values()).sort(
-          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
-        );
-      });
+      setMessages((prev) => mergeAndDedupeMessages(latestLocal, prev, remoteMsgs));
     });
 
     return unsubscribe;
@@ -124,7 +166,7 @@ export function ChatPage() {
       createdAt: new Date(),
     };
 
-    setMessages((prev) => [...prev, fullMsg]);
+    setMessages((prev) => (prev.some((m) => m.id === fullMsg.id) ? prev : [...prev, fullMsg]));
 
     if (chatId) {
       saveLocalChatMessage(chatId, fullMsg);
@@ -133,7 +175,7 @@ export function ChatPage() {
     if (user && chatId) {
       try {
         await ensureChatExists(user.uid, chatId);
-        await addChatMessage(user.uid, chatId, msg);
+        await addChatMessage(user.uid, chatId, { ...msg, id: fullMsg.id });
       } catch (e) {
         console.warn('Failed to persist assistant message to Firestore:', e);
       }
@@ -225,6 +267,7 @@ export function ChatPage() {
         dynamicResponse = `Audited ${listingCount} live products matching **${desc}** against your constraints, seller pages, and community discussions.
 
 🔍 **Top Match**: **${topListing.title}** on **${topListing.seller}** (${formattedPrice}) — Verdict: **${topPick.verdict}** (Trust score: **${topPick.trustScore.score}/100**).
+
 📱 **Reviews & Reddit Check**: ${
           redditRev
             ? `Found Reddit feedback in **${redditRev.communitySource}**: "${redditRev.communityQuote}"`
@@ -264,59 +307,12 @@ Click any product title or **View Real Product** link below to open the verified
     }
   };
 
-  // Handle user sending follow-up or initial message
-  const handleSendMessage = async (
-    text: string,
-    image?: { base64: string; mimeType: string },
-    mode: RoutingPreference = 'auto',
+  const executeAssistantPipeline = async (
+    effectiveText: string,
+    image: { base64: string; mimeType: string } | undefined,
+    mode: RoutingPreference,
+    controller: AbortController,
   ) => {
-    if ((!text.trim() && !image) || inFlightRef.current) return;
-
-    const effectiveText =
-      text.trim() || 'Identify the product in this photo and find real matching products with reviews.';
-    lastImageRef.current = image;
-
-    inFlightRef.current = true;
-    setLoading(true);
-    setStreamingText('');
-    const controller = new AbortController();
-    abortControllerRef.current = controller;
-
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
-      role: 'user',
-      type: 'text',
-      content: effectiveText,
-      imageUrls: image ? [`data:${image.mimeType};base64,${image.base64}`] : undefined,
-      createdAt: new Date(),
-    };
-    setMessages((prev) => [...prev, userMsg]);
-
-    if (chatId) {
-      saveLocalChatMessage(chatId, userMsg);
-      saveLocalChat({
-        id: chatId,
-        title: effectiveText.slice(0, 42) || 'Product Verification',
-        requirements: [],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-    }
-
-    if (user && chatId) {
-      try {
-        await ensureChatExists(user.uid, chatId, effectiveText.slice(0, 42) || 'Product Verification');
-        await addChatMessage(user.uid, chatId, {
-          role: 'user',
-          type: 'text',
-          content: effectiveText,
-          imageUrls: image ? [`data:${image.mimeType};base64,${image.base64}`] : undefined,
-        });
-      } catch (e) {
-        console.warn('Failed to persist user message:', e);
-      }
-    }
-
     // Conversational/educational queries (only when no image & no shopping intent)
     if (isConversationalQuery(effectiveText) && !image) {
       try {
@@ -329,6 +325,7 @@ Click any product title or **View Real Product** link below to open the verified
           controller.signal,
         );
 
+        setStreamingText('');
         await appendAssistantMessage({
           role: 'model',
           type: 'text',
@@ -340,6 +337,7 @@ Click any product title or **View Real Product** link below to open the verified
         });
       } catch (err: any) {
         if (err.name !== 'AbortError') {
+          setStreamingText('');
           await appendAssistantMessage({
             role: 'model',
             type: 'error',
@@ -420,20 +418,125 @@ Click any product title or **View Real Product** link below to open the verified
     }
   };
 
-  // Auto-run initial prompt if passed via navigation state (StrictMode-safe)
+  // Handle user sending follow-up or initial message
+  const handleSendMessage = async (
+    text: string,
+    image?: { base64: string; mimeType: string },
+    mode: RoutingPreference = 'auto',
+  ) => {
+    if ((!text.trim() && !image) || inFlightRef.current) return;
+
+    const effectiveText =
+      text.trim() || 'Identify the product in this photo and find real matching products with reviews.';
+    lastImageRef.current = image;
+
+    inFlightRef.current = true;
+    setLoading(true);
+    setStreamingText('');
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    const userMsgId = `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const userMsg: ChatMessage = {
+      id: userMsgId,
+      role: 'user',
+      type: 'text',
+      content: effectiveText,
+      imageUrls: image ? [`data:${image.mimeType};base64,${image.base64}`] : undefined,
+      createdAt: new Date(),
+    };
+    setMessages((prev) => (prev.some((m) => m.id === userMsg.id) ? prev : [...prev, userMsg]));
+
+    if (chatId) {
+      saveLocalChatMessage(chatId, userMsg);
+      saveLocalChat({
+        id: chatId,
+        title: effectiveText.slice(0, 42) || 'Product Verification',
+        requirements: [],
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+    }
+
+    if (user && chatId) {
+      try {
+        await ensureChatExists(user.uid, chatId, effectiveText.slice(0, 42) || 'Product Verification');
+        await addChatMessage(user.uid, chatId, {
+          id: userMsgId,
+          role: 'user',
+          type: 'text',
+          content: effectiveText,
+          imageUrls: image ? [`data:${image.mimeType};base64,${image.base64}`] : undefined,
+        });
+      } catch (e) {
+        console.warn('Failed to persist user message:', e);
+      }
+    }
+
+    await executeAssistantPipeline(effectiveText, image, mode, controller);
+  };
+
+  // Retry the last user prompt without duplicating the user's input bubble
+  const handleRetryLastPrompt = async (userText: string) => {
+    if (!userText.trim() || inFlightRef.current) return;
+    inFlightRef.current = true;
+    setLoading(true);
+    setStreamingText('');
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
+    await executeAssistantPipeline(userText.trim(), lastImageRef.current, routingPref, controller);
+  };
+
+  // Auto-run initial prompt if passed via navigation state (StrictMode & reload safe)
   useEffect(() => {
-    const initialPrompt = (location.state as any)?.initialPrompt;
-    const initialImage = (location.state as any)?.initialImage;
+    const state = location.state as {
+      initialPrompt?: string;
+      initialImage?: { base64: string; mimeType: string };
+      initialMode?: RoutingPreference;
+    } | null;
+    const initialPrompt = state?.initialPrompt;
+    const initialImage = state?.initialImage;
     if (!initialPrompt && !initialImage) return;
 
     const dedupeKey = `${chatId || 'new'}::${initialPrompt || ''}::${Boolean(initialImage)}`;
+    const sessionKey = chatId ? `verdict_init_consumed_${chatId}` : null;
+
+    // Clear router state so browser reloads or back navigation do not re-trigger the prompt
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+
     if (processedInitialKeysRef.current.has(dedupeKey)) return;
+    if (
+      sessionKey &&
+      typeof sessionStorage !== 'undefined' &&
+      sessionStorage.getItem(sessionKey) === dedupeKey
+    ) {
+      return;
+    }
+
+    if (chatId) {
+      const existingLocal = getLocalChatMessages(chatId);
+      const expectedText =
+        (initialPrompt || '').trim() ||
+        'Identify the product in this photo and find real matching products with reviews.';
+      if (existingLocal.some((m) => m.role === 'user' && m.content === expectedText)) {
+        processedInitialKeysRef.current.add(dedupeKey);
+        if (sessionKey && typeof sessionStorage !== 'undefined') {
+          sessionStorage.setItem(sessionKey, dedupeKey);
+        }
+        return;
+      }
+    }
+
     processedInitialKeysRef.current.add(dedupeKey);
+    if (sessionKey && typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(sessionKey, dedupeKey);
+    }
 
     handleSendMessage(
       initialPrompt || '',
       initialImage,
-      (location.state as any)?.initialMode || 'auto',
+      state?.initialMode || 'auto',
     );
   }, [chatId, location.state]);
 
@@ -602,7 +705,7 @@ Click any product title or **View Real Product** link below to open the verified
                   onRetry={() => {
                     const lastUser = [...messages].reverse().find((m) => m.role === 'user');
                     if (lastUser) {
-                      handleSendMessage(lastUser.content, lastImageRef.current, routingPref);
+                      handleRetryLastPrompt(lastUser.content);
                     }
                   }}
                 >

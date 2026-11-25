@@ -270,7 +270,7 @@ export function subscribeRecentChats(
 export async function addChatMessage(
   uid: string,
   chatId: string,
-  message: Omit<ChatMessage, 'id' | 'createdAt'>,
+  message: Omit<ChatMessage, 'id' | 'createdAt'> & { id?: string },
 ): Promise<string> {
   const col = messagesCollection(uid, chatId);
   const cleanedMessage = removeUndefined({
@@ -284,7 +284,15 @@ export async function addChatMessage(
     createdAt: serverTimestamp(),
   });
 
-  const docRef = await addDoc(col, cleanedMessage);
+  let docId: string;
+  if (message.id) {
+    const ref = doc(col, message.id);
+    await setDoc(ref, cleanedMessage, { merge: true });
+    docId = message.id;
+  } else {
+    const docRef = await addDoc(col, cleanedMessage);
+    docId = docRef.id;
+  }
 
   // Touch chat updatedAt and update title if initial message
   const chatRef = chatDoc(uid, chatId);
@@ -297,7 +305,7 @@ export async function addChatMessage(
 
   await setDoc(chatRef, touchData, { merge: true });
 
-  return docRef.id;
+  return docId;
 }
 
 export async function syncLocalChatsToFirestore(uid: string): Promise<void> {
@@ -310,8 +318,25 @@ export async function syncLocalChatsToFirestore(uid: string): Promise<void> {
     try {
       await ensureChatExists(uid, chat.id, chat.title, chat.requirements);
       const msgs = getLocalChatMessages(chat.id);
+      if (msgs.length === 0) continue;
+
+      // Skip messages already synced to Firestore (matching id or legacy role/type/content)
+      const existingSnap = await getDocs(messagesCollection(uid, chat.id));
+      const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+      const existingSignatures = new Set(
+        existingSnap.docs.map((d) => {
+          const data = d.data();
+          return `${data.role || ''}::${data.type || 'text'}::${data.content || ''}`;
+        }),
+      );
+
       for (const msg of msgs) {
+        const sig = `${msg.role}::${msg.type || 'text'}::${msg.content || ''}`;
+        if (existingIds.has(msg.id) || existingSignatures.has(sig)) {
+          continue;
+        }
         await addChatMessage(uid, chat.id, {
+          id: msg.id,
           role: msg.role,
           type: msg.type,
           content: msg.content,

@@ -3,9 +3,26 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
 [![Firebase](https://img.shields.io/badge/Firebase-v13-yellow.svg)](https://firebase.google.com)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-blue.svg)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
+[![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC.svg)](https://tailwindcss.com/)
 
 > **Don't just shop. Get the verdict.**  
-> Verdict is an AI-powered shopping verification assistant (Web App + Chrome Extension) that helps shoppers verify whether a product is actually worth buying before spending money. 
+> Verdict is a full-stack, AI-powered shopping verification assistant (Web App + Manifest V3 Chrome Extension) that helps shoppers verify whether a product is genuinely worth buying before spending money. By combining on-device privacy (Gemini Nano) with real-time cloud search grounding (Gemini 3.8 Flash), Verdict audits real specifications, aggregates community sentiment, detects recurring product defects, and renders authoritative **Buy**, **Maybe**, or **Skip** verdicts.
+
+---
+
+## Key Features
+
+- **Hybrid Inference Architecture**: True 2-step hybrid chaining — Step 1 conducts real-time live product research with Google Search Grounding in the cloud, while Step 2 audits claims, extracts specifications, and summarizes sentiment on-device (via Gemini Nano) or in cloud fallback.
+- **Multimodal Visual Search**: Upload reference images, screenshots, or paste product URLs. Verdict parses key visual attributes, colors, materials, and styles to identify real matching products across verified stores.
+- **Authoritative Verdicts & Trust Scores**: Each audited product receives an unmistakable verdict (**Buy** / **Maybe** / **Skip**), an objective Trust Score (0–100), claim breakdown, seller verification, and verified pricing.
+- **Curated Multi-Store Grounding**: Seamlessly extracts and audits real product listings from major global and regional retailers (including Amazon, Flipkart, Myntra, Mia by Tanishq, CaratLane, BlueStone, Mejuri, Quince, Nike, Best Buy, Sephora, Plum, Ikea, and Etsy).
+- **Interactive Side-by-Side Comparison**: Compare up to 4 products simultaneously with dynamic image failure fallbacks, multi-currency support (INR `₹` and USD `$`), key specifications, and side-by-side claim audits.
+- **Custom Markdown & Streaming UX**: Custom high-performance markdown engine (`MarkdownContent`) rendering headings, code blocks, lists, blockquotes, and external retailer links cleanly without raw formatting artifacts during streaming.
+- **Real-Time Trending Showcase**: Discover verified, high-sentiment trending products curated and aggregated by scheduled Cloud Functions with live price tracking.
+- **Shopping Boards & Board Q&A**: Save verdicts to customizable boards, ask natural-language questions across saved items (`runBoardQA`), and track price drops over time.
+- **Chrome Extension Side Panel (MV3)**: Right-click any product image or page while browsing to audit listings instantly in Chrome's side panel using on-device Gemini Nano.
+- **Resilient Offline & Sync Engine**: Deduplicates and reconciles optimistic local storage chats with Cloud Firestore real-time streams seamlessly without UI flicker or duplicate cards.
 
 ---
 
@@ -14,29 +31,31 @@
 ```mermaid
 graph TD
     subgraph Clients["User Surfaces"]
-      Web["apps/web (React 19 + Vite + Tailwind v4)"]
+      Web["apps/web (React 19 + Vite + Tailwind v4 + Framer Motion)"]
       Ext["apps/extension (MV3 Chrome Extension Side Panel)"]
     end
 
     subgraph Core["Shared Core (@verdict/core & @verdict/ui)"]
       Router["routing.ts (Hybrid Inference Router)"]
       Client["client.ts (Firebase AI Logic SDK)"]
-      Tasks["tasks.ts (10 Core AI Tasks)"]
-      Store["Firestore Data Access & Services"]
+      Tasks["tasks.ts (Core AI Tasks & Grounding Extraction)"]
+      Markdown["MarkdownContent.tsx (Rich Streaming Markdown Engine)"]
+      Cards["VerdictCard & ComparisonModal (Interactive UI)"]
+      Store["Firestore Data Access & Chat Services"]
     end
 
     subgraph FirebaseAI["Firebase AI Logic Hybrid Inference"]
       Nano["Chrome Gemini Nano (On-Device via W3C Prompt API)"]
       Flash["Gemini 3.8 Flash (Cloud Developer API Free Tier)"]
-      Search["Google Search Grounding (Live Retailer Results)"]
+      Search["Google Search Grounding (Live Retailer Listings & Specs)"]
     end
 
     subgraph Backend["Firebase Services"]
-      Firestore[("Cloud Firestore + 768d Vector Search")]
-      AppCheck["App Check (ReCaptchaV3 / Debug Token)"]
+      Firestore[("Cloud Firestore + Vector Embeddings")]
+      AppCheck["Firebase App Check (ReCaptchaV3 / Debug Token)"]
       Auth["Firebase Authentication (Google OAuth)"]
-      RemoteConfig["Firebase Remote Config (Dynamic Thresholds)"]
-      Functions["Cloud Functions v2 (Embeddings, Reddit, Trending, Watchlist)"]
+      RemoteConfig["Firebase Remote Config (Dynamic Thresholds & Routing)"]
+      Functions["Cloud Functions v2 (Trending Aggregation, Reddit Search, Watchlist)"]
     end
 
     Web --> Router
@@ -45,6 +64,9 @@ graph TD
     Client --> Nano
     Client --> Flash
     Flash --> Search
+    Web --> Markdown
+    Web --> Cards
+    Ext --> Cards
     Web --> Store
     Ext --> Store
     Store --> Firestore
@@ -52,6 +74,28 @@ graph TD
     Store --> AppCheck
     Store --> RemoteConfig
     Functions --> Firestore
+```
+
+---
+
+## Monorepo Structure
+
+```text
+verdict/
+├── apps/
+│   ├── web/                     # Full-stack React 19 web application (Vite, Tailwind v4, Lenis)
+│   │   └── src/pages/           # Landing, Chat, New Chat, Boards, Trending, Settings
+│   └── extension/               # Chrome Extension Manifest V3 (Side Panel, Content Scripts, Alarms)
+├── packages/
+│   ├── core/                    # Shared core business logic
+│   │   ├── src/ai/              # Firebase AI client, hybrid routing, and task pipelines
+│   │   └── src/firebase/        # Firestore, Auth, App Check, Remote Config, and sync services
+│   └── ui/                      # Shared design system components & Unit Tests
+│       ├── src/components/      # VerdictCard, ComparisonModal, MarkdownContent, AssistantMessage
+│       └── src/ui.test.ts       # Comprehensive unit test suite
+├── functions/                   # Cloud Functions v2 (TypeScript)
+│   └── src/                     # aggregateTrending, redditSearch, watchlist notifications
+└── firebase.json                # Firebase Hosting, Firestore, Rules, and Functions configuration
 ```
 
 ---
@@ -69,18 +113,18 @@ Every AI call in Verdict imports from `firebase/ai` (`getAI`, `getGenerativeMode
    - Maps tasks to on-device (`parseRequest`, `claimCheck`, `summarizeReviews`, `trustScore`, `boardQA`) and cloud (`discoverProducts` with Google Search grounding).
    - Honors user overrides (`Auto`, `On-device only`, `Cloud only`).
 3. **`packages/core/src/ai/tasks.ts`**:
-   - `parseRequest`: Converts user prompt/image into structured editable requirement chips (`PREFER_ON_DEVICE`).
+   - `parseRequest`: Converts user prompt/image into structured requirement chips (`PREFER_ON_DEVICE`).
    - `discoverProducts`: True Hybrid Chaining: Step 1 grounded search in cloud (`ONLY_IN_CLOUD` + `tools: [{ googleSearch: {} }]`), Step 2 structured extraction (`PREFER_ON_DEVICE`).
    - `claimCheck`: Audits product specifications against requirements (`PREFER_ON_DEVICE`).
-   - `summarizeReviews`: Aggregates pros, cons, and complaints (`PREFER_ON_DEVICE`).
-   - `rankAndVerdict`: Adjudicates Buy / Maybe / Skip verdicts grouped by seller (max 5 per seller) (`PREFER_ON_DEVICE`).
-   - `streamGeneralAssistantResponse`: Streaming responses with `generateContentStream()` and abort support.
+   - `summarizeReviews`: Aggregates pros, cons, and community complaints (`PREFER_ON_DEVICE`).
+   - `rankAndVerdict`: Adjudicates Buy / Maybe / Skip verdicts grouped by seller (`PREFER_ON_DEVICE`).
+   - `streamGeneralAssistantResponse`: Streaming conversational shopping assistant with abort support.
 4. **`packages/core/src/firebase/boardService.ts`**:
-   - `runBoardQA`: Comparative Q&A on saved items (`PREFER_ON_DEVICE` for small boards <= 10 items, `ONLY_IN_CLOUD` for large boards).
+   - `runBoardQA`: Comparative Q&A on saved items (`PREFER_ON_DEVICE` for boards $\le$ 10 items, `ONLY_IN_CLOUD` for larger boards).
 5. **`apps/web/src/pages/ChatPage.tsx`**:
-   - Live streaming chat conversation displaying the `On-device` / `Cloud` inference source badge on every response.
+   - Live streaming conversation featuring the `Gemini Nano (on-device)` or `Gemini 3.8 Flash + Search Grounding` inference badge, deduplicated real-time message sync, and in-flight request guards.
 6. **`apps/extension/src/sidepanel.tsx`**:
-   - Compact side panel executing on-device Gemini Nano directly inside Chrome.
+   - Compact side panel executing on-device Gemini Nano directly inside Chrome with context menus and active tab reader.
 
 ---
 
@@ -109,7 +153,7 @@ To enable on-device Gemini Nano execution in Google Chrome:
 | `storage` | Synchronizes active page product context, pending image searches, and price drop counters. |
 | `identity` | Uses `chrome.identity.launchWebAuthFlow` with Google OAuth to share the exact same Firebase UID between the web app and extension. |
 | `scripting` | Executes the content script product reader on user-activated shopping tabs. |
-| `alarms` | Drives the 30-minute background alarm that checks user watchlist items for price drops. |
+| `alarms` | Drives the background alarm that checks user watchlist items for price drops. |
 
 ---
 
@@ -132,6 +176,7 @@ Copy `.env.example` to `.env` in the root and in `apps/web`:
 ```bash
 cp .env.example .env
 ```
+
 Populate your Firebase Project configuration:
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN`
@@ -146,7 +191,7 @@ Populate your Firebase Project configuration:
 # Web application (Landing page + Web app at http://localhost:5173)
 pnpm dev:web
 
-# Chrome extension development build
+# Chrome extension development build (dist written to apps/extension/dist)
 pnpm dev:ext
 ```
 
@@ -157,8 +202,11 @@ pnpm dev:ext
 
 ### 5. Typecheck & Tests
 ```bash
+# Typecheck all workspaces (apps/web, apps/extension, packages/core, packages/ui, functions)
 pnpm typecheck
-pnpm test
+
+# Run unit tests
+pnpm --filter @verdict/ui test
 ```
 
 ---
@@ -178,4 +226,3 @@ firebase deploy
 ## License
 
 This project is licensed under the **Apache-2.0 License** - see the [LICENSE](LICENSE) file for details.
-

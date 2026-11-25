@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   MdCheckCircle,
   MdWarning,
@@ -9,10 +9,32 @@ import {
   MdExpandMore,
   MdOpenInNew,
   MdShield,
-  MdShoppingBag,
 } from 'react-icons/md';
 import { VerdictBadge } from './VerdictBadge';
 import type { ProductVerdict } from '@verdict/core';
+
+const PLACEHOLDER_VALUES = new Set([
+  'check seller',
+  'check seller page',
+  'see seller listing',
+  'see listing',
+  'n/a',
+  'na',
+  'none',
+  'unknown',
+  'not specified',
+  'not available',
+  '-',
+  '—',
+  'web',
+]);
+
+function isAvailableValue(val?: string | null): val is string {
+  if (!val || typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  if (!trimmed) return false;
+  return !PLACEHOLDER_VALUES.has(trimmed.toLowerCase());
+}
 
 interface VerdictCardProps {
   verdict: ProductVerdict;
@@ -53,9 +75,13 @@ export function VerdictCard({
   const [imgFailed, setImgFailed] = useState(false);
   const { listing, claims, reviewSummary, trustScore, totalCost, overBudget, rationale } = verdict;
 
+  useEffect(() => {
+    setImgFailed(false);
+  }, [listing.imageUrl]);
+
   const isINR = listing.currency === 'INR';
   const formatPrice = (val: number) => {
-    if (!val || val <= 0) return 'Check seller';
+    if (!val || val <= 0) return '';
     if (isINR) {
       return `₹${Math.round(val).toLocaleString('en-IN')}`;
     }
@@ -69,7 +95,60 @@ export function VerdictCard({
       ? 'bg-[#FBBC04]'
       : 'bg-[#EA4335]';
 
-  const hasValidImage = Boolean(listing.imageUrl && /^https?:\/\//i.test(listing.imageUrl) && !imgFailed);
+  const hasValidImage = Boolean(
+    listing.imageUrl && /^https?:\/\//i.test(listing.imageUrl.trim()) && !imgFailed,
+  );
+  const hasValidUrl = Boolean(listing.url && /^https?:\/\//i.test(listing.url.trim()));
+
+  const hasSeller = isAvailableValue(listing.seller);
+  const hasSellerDomain =
+    isAvailableValue(listing.sellerDomain) &&
+    listing.sellerDomain.trim().toLowerCase() !== listing.seller?.trim().toLowerCase();
+
+  const hasPrice = typeof listing.price === 'number' && listing.price > 0;
+  const hasShipping = isAvailableValue(listing.shipping);
+  const hasTotal =
+    typeof totalCost === 'number' &&
+    totalCost > 0 &&
+    (!hasPrice || totalCost !== listing.price || hasShipping);
+  const hasReturns = isAvailableValue(listing.returnPolicy);
+  const hasCostDetails = hasPrice || hasShipping || hasTotal || hasReturns;
+
+  const validClaims = (claims || []).filter(
+    (c) => c.requirement?.trim() || c.claim?.trim() || c.evidence?.trim(),
+  );
+  const hasAnyClaimSource = validClaims.some((c) =>
+    Boolean(c.sourceUrl && /^https?:\/\//i.test(c.sourceUrl.trim())),
+  );
+
+  const validSocialReviews = (reviewSummary?.socialReviews || []).filter((sr) =>
+    Boolean(sr.communityQuote?.trim()),
+  );
+  const validTopPros = (reviewSummary?.topPros || []).filter((s) => Boolean(s?.trim()));
+  const validTopCons = (reviewSummary?.topCons || []).filter((s) => Boolean(s?.trim()));
+  const validComplaints = (reviewSummary?.recurringComplaints || []).filter((s) =>
+    Boolean(s?.trim()),
+  );
+
+  const reviewColumns = [
+    validTopPros.length > 0
+      ? { title: 'Top pros', colorClass: 'text-[#34A853]', items: validTopPros }
+      : null,
+    validTopCons.length > 0
+      ? { title: 'Top cons', colorClass: 'text-[#FBBC04]', items: validTopCons }
+      : null,
+    validComplaints.length > 0
+      ? { title: 'Recurring complaints', colorClass: 'text-[#EA4335]', items: validComplaints }
+      : null,
+  ].filter((col): col is { title: string; colorClass: string; items: string[] } => col !== null);
+
+  const hasReviewBreakdown = validSocialReviews.length > 0 || reviewColumns.length > 0;
+  const reviewGridColsClass =
+    reviewColumns.length === 1
+      ? 'md:grid-cols-1'
+      : reviewColumns.length === 2
+      ? 'md:grid-cols-2'
+      : 'md:grid-cols-3';
 
   return (
     <article
@@ -77,8 +156,8 @@ export function VerdictCard({
       aria-label={`Verdict for ${listing.title}`}
     >
       <div className="flex flex-col gap-4 sm:flex-row">
-        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-[#444746]/40 bg-[#282A2C] flex items-center justify-center">
-          {hasValidImage ? (
+        {hasValidImage && (
+          <div className="h-24 w-24 shrink-0 overflow-hidden rounded-2xl border border-[#444746]/40 bg-[#282A2C]">
             <img
               src={listing.imageUrl}
               alt={listing.title}
@@ -86,107 +165,146 @@ export function VerdictCard({
               className="h-full w-full object-cover"
               loading="lazy"
               onError={() => setImgFailed(true)}
+              onLoad={(e) => {
+                if (e.currentTarget.naturalWidth === 0) {
+                  setImgFailed(true);
+                }
+              }}
             />
-          ) : (
-            <MdShoppingBag size={30} className="text-[#8E918F]" />
-          )}
-        </div>
+          </div>
+        )}
 
         <div className="min-w-0 flex-1">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2 text-xs text-[#C4C7C5]">
-              <span className="truncate font-medium text-[#E3E3E3]">{listing.seller}</span>
-              <span className="text-[#8E918F]" aria-hidden="true">·</span>
-              <span className="truncate text-[#8E918F]">{listing.sellerDomain}</span>
-              {overBudget && (
-                <>
+            {(hasSeller || hasSellerDomain || overBudget) ? (
+              <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-[#C4C7C5]">
+                {hasSeller && <span className="truncate font-medium text-[#E3E3E3]">{listing.seller}</span>}
+                {hasSeller && hasSellerDomain && (
                   <span className="text-[#8E918F]" aria-hidden="true">·</span>
-                  <span className="font-medium text-[#FBBC04]">Over budget</span>
-                </>
-              )}
-            </div>
+                )}
+                {hasSellerDomain && (
+                  <span className="truncate text-[#8E918F]">{listing.sellerDomain}</span>
+                )}
+                {overBudget && (
+                  <>
+                    {(hasSeller || hasSellerDomain) && (
+                      <span className="text-[#8E918F]" aria-hidden="true">·</span>
+                    )}
+                    <span className="font-medium text-[#FBBC04]">Over budget</span>
+                  </>
+                )}
+              </div>
+            ) : (
+              <span />
+            )}
             <VerdictBadge verdict={verdict.verdict} className="shrink-0" />
           </div>
 
-          <h4 className="mb-2 text-base font-semibold leading-snug text-[#E3E3E3]">
-            <a
-              href={listing.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-[#8AB4F8] transition-colors"
-            >
+          <h4 className={`text-base font-semibold leading-snug text-[#E3E3E3] ${rationale?.trim() || hasCostDetails ? 'mb-2' : ''}`}>
+            {hasValidUrl ? (
+              <a
+                href={listing.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 hover:text-[#8AB4F8] transition-colors"
+              >
+                <span>{listing.title}</span>
+                <MdOpenInNew className="h-4 w-4 shrink-0 opacity-75" />
+              </a>
+            ) : (
               <span>{listing.title}</span>
-              <MdOpenInNew className="h-4 w-4 shrink-0 opacity-75" />
-            </a>
+            )}
           </h4>
-          <p className="mb-3 text-sm leading-relaxed text-[#C4C7C5]">{rationale}</p>
+          {rationale?.trim() && (
+            <p className={`text-sm leading-relaxed text-[#C4C7C5] ${hasCostDetails ? 'mb-3' : ''}`}>
+              {rationale}
+            </p>
+          )}
 
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-[#444746]/40 pt-2 text-xs tabular-nums text-[#C4C7C5]">
-            <div><span className="text-[#8E918F]">Item: </span><span className="font-medium text-[#E3E3E3]">{formatPrice(listing.price)}</span></div>
-            <div><span className="text-[#8E918F]">Shipping: </span><span className="font-medium text-[#E3E3E3]">{listing.shipping}</span></div>
-            <div><span className="text-[#8E918F]">Total: </span><span className="font-semibold text-[#E3E3E3]">{formatPrice(totalCost)}</span></div>
-            <div className="max-w-full truncate text-[#8E918F]">Returns: <span className="text-[#C4C7C5]">{listing.returnPolicy}</span></div>
+          {hasCostDetails && (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-[#444746]/40 pt-2 text-xs tabular-nums text-[#C4C7C5]">
+              {hasPrice && (
+                <div><span className="text-[#8E918F]">Item: </span><span className="font-medium text-[#E3E3E3]">{formatPrice(listing.price)}</span></div>
+              )}
+              {hasShipping && (
+                <div><span className="text-[#8E918F]">Shipping: </span><span className="font-medium text-[#E3E3E3]">{listing.shipping}</span></div>
+              )}
+              {hasTotal && (
+                <div><span className="text-[#8E918F]">Total: </span><span className="font-semibold text-[#E3E3E3]">{formatPrice(totalCost)}</span></div>
+              )}
+              {hasReturns && (
+                <div className="max-w-full truncate text-[#8E918F]">Returns: <span className="text-[#C4C7C5]">{listing.returnPolicy}</span></div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {validClaims.length > 0 && (
+        <div className="mt-4 border-t border-[#444746]/40 pt-4">
+          <div className="mb-2.5 flex items-center justify-between">
+            <h5 className="text-xs font-semibold tracking-wide text-[#C4C7C5]">Claim vs. Evidence Check</h5>
+            <span className="text-xs tabular-nums text-[#8E918F]">Fit {trustScore.score}%</span>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#444746]/40 text-[#8E918F]">
+                  <th className="py-2 pr-3 font-medium">Requirement</th>
+                  <th className="py-2 pr-3 font-medium">Listing Claim</th>
+                  <th className={`py-2 ${hasAnyClaimSource ? 'pr-3' : ''} font-medium`}>Evidence Found</th>
+                  {hasAnyClaimSource && <th className="py-2 text-right font-medium">Source</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#444746]/30">
+                {validClaims.map((claim, idx) => {
+                  const StatusIcon =
+                    claim.status === 'pass' ? MdCheckCircle :
+                    claim.status === 'warning' ? MdWarning : MdCancel;
+                  const statusColor =
+                    claim.status === 'pass' ? 'text-[#34A853]' :
+                    claim.status === 'warning' ? 'text-[#FBBC04]' : 'text-[#EA4335]';
+
+                  const claimSourceValid = Boolean(
+                    claim.sourceUrl && /^https?:\/\//i.test(claim.sourceUrl.trim()),
+                  );
+
+                  return (
+                    <tr key={idx} className="hover:bg-[#282A2C]/60">
+                      <td className="py-2.5 pr-3 align-top">
+                        <div className="flex items-center gap-1.5 font-medium text-[#E3E3E3]">
+                          <StatusIcon className={`h-4 w-4 shrink-0 ${statusColor}`} />
+                          <span>{claim.requirement || '—'}</span>
+                        </div>
+                      </td>
+                      <td className="py-2.5 pr-3 align-top text-[#C4C7C5]">{claim.claim || '—'}</td>
+                      <td className={`py-2.5 ${hasAnyClaimSource ? 'pr-3' : ''} align-top text-[#E3E3E3]`}>{claim.evidence || '—'}</td>
+                      {hasAnyClaimSource && (
+                        <td className="py-2.5 text-right align-top">
+                          {claimSourceValid ? (
+                            <a
+                              href={claim.sourceUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[#4285F4] hover:underline"
+                            >
+                              <span>Source</span>
+                              <MdOpenInNew className="h-3.5 w-3.5" />
+                            </a>
+                          ) : (
+                            <span className="text-[#8E918F]">Grounded</span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
-      </div>
-
-      <div className="mt-4 border-t border-[#444746]/40 pt-4">
-        <div className="mb-2.5 flex items-center justify-between">
-          <h5 className="text-xs font-semibold tracking-wide text-[#C4C7C5]">Claim vs. Evidence Check</h5>
-          <span className="text-xs tabular-nums text-[#8E918F]">Fit {trustScore.score}%</span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#444746]/40 text-[#8E918F]">
-                <th className="py-2 pr-3 font-medium">Requirement</th>
-                <th className="py-2 pr-3 font-medium">Listing Claim</th>
-                <th className="py-2 pr-3 font-medium">Evidence Found</th>
-                <th className="py-2 text-right font-medium">Source</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#444746]/30">
-              {claims.map((claim, idx) => {
-                const StatusIcon =
-                  claim.status === 'pass' ? MdCheckCircle :
-                  claim.status === 'warning' ? MdWarning : MdCancel;
-                const statusColor =
-                  claim.status === 'pass' ? 'text-[#34A853]' :
-                  claim.status === 'warning' ? 'text-[#FBBC04]' : 'text-[#EA4335]';
-
-                return (
-                  <tr key={idx} className="hover:bg-[#282A2C]/60">
-                    <td className="py-2.5 pr-3 align-top">
-                      <div className="flex items-center gap-1.5 font-medium text-[#E3E3E3]">
-                        <StatusIcon className={`h-4 w-4 shrink-0 ${statusColor}`} />
-                        <span>{claim.requirement}</span>
-                      </div>
-                    </td>
-                    <td className="py-2.5 pr-3 align-top text-[#C4C7C5]">{claim.claim}</td>
-                    <td className="py-2.5 pr-3 align-top text-[#E3E3E3]">{claim.evidence}</td>
-                    <td className="py-2.5 text-right align-top">
-                      {claim.sourceUrl ? (
-                        <a
-                          href={claim.sourceUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[#4285F4] hover:underline"
-                        >
-                          <span>Source</span>
-                          <MdOpenInNew className="h-3.5 w-3.5" />
-                        </a>
-                      ) : (
-                        <span className="text-[#8E918F]">Grounded</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      )}
 
       <div className="mt-4 border-t border-[#444746]/40 pt-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -199,29 +317,33 @@ export function VerdictCard({
             <div className="h-1.5 w-24 overflow-hidden rounded-full bg-[#333537]" aria-hidden="true">
               <div className={`h-full rounded-full ${trustBarColor}`} style={{ width: `${trustScore.score}%` }} />
             </div>
-            <span className="text-xs tabular-nums text-[#8E918F]">
-              {reviewSummary.sampleSize > 0
-                ? `${reviewSummary.sampleSize.toLocaleString()} reviews`
-                : 'Live web & Reddit audit'}
-            </span>
+            {reviewSummary.sampleSize > 0 && (
+              <span className="text-xs tabular-nums text-[#8E918F]">
+                {reviewSummary.sampleSize.toLocaleString()} reviews
+              </span>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowReviews((prev) => !prev)}
-            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs text-[#C4C7C5] hover:bg-[#282A2C] hover:text-[#E3E3E3]"
-          >
-            <span>{showReviews ? 'Hide review breakdown' : 'Review breakdown'}</span>
-            <MdExpandMore className={`h-4 w-4 transition-transform ${showReviews ? 'rotate-180' : ''}`} />
-          </button>
+          {hasReviewBreakdown && (
+            <button
+              type="button"
+              onClick={() => setShowReviews((prev) => !prev)}
+              className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-xs text-[#C4C7C5] hover:bg-[#282A2C] hover:text-[#E3E3E3]"
+            >
+              <span>{showReviews ? 'Hide review breakdown' : 'Review breakdown'}</span>
+              <MdExpandMore className={`h-4 w-4 transition-transform ${showReviews ? 'rotate-180' : ''}`} />
+            </button>
+          )}
         </div>
 
-        <p className="mt-1.5 text-xs text-[#8E918F]">{trustScore.explanation}</p>
+        {trustScore.explanation?.trim() && (
+          <p className="mt-1.5 text-xs text-[#8E918F]">{trustScore.explanation}</p>
+        )}
 
-        {showReviews && (
+        {showReviews && hasReviewBreakdown && (
           <div className="mt-3 space-y-3.5 border-t border-[#444746]/30 pt-3 text-xs">
             {/* Cross-Platform Social Reviews (Reddit · Instagram · X/Twitter · Product Page) */}
-            {reviewSummary.socialReviews && reviewSummary.socialReviews.length > 0 && (
+            {validSocialReviews.length > 0 && (
               <div>
                 <div className="mb-2 flex items-center justify-between">
                   <span className="font-semibold text-[#E3E3E3] tracking-wide">
@@ -230,7 +352,7 @@ export function VerdictCard({
                   <span className="text-[11px] text-[#8E918F]">Reddit · Social · Product Page</span>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {reviewSummary.socialReviews.map((sr, idx) => {
+                  {validSocialReviews.map((sr, idx) => {
                     const isReddit = sr.platform === 'reddit';
                     const isInsta = sr.platform === 'instagram';
                     const isTwitter = sr.platform === 'twitter';
@@ -261,7 +383,7 @@ export function VerdictCard({
                             {isInsta && <InstagramIcon />}
                             {isTwitter && <TwitterXIcon />}
                             {isWeb && <MdShield className="h-3.5 w-3.5 text-[#4285F4] shrink-0" />}
-                            {sr.sourceUrl ? (
+                            {sr.sourceUrl && /^https?:\/\//i.test(sr.sourceUrl.trim()) ? (
                               <a
                                 href={sr.sourceUrl}
                                 target="_blank"
@@ -279,9 +401,11 @@ export function VerdictCard({
                             <span className={`font-mono font-bold text-[11px] ${scoreColor}`}>
                               {sr.sentimentScore}%
                             </span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#282A2C] text-[#C4C7C5]">
-                              {sr.sentimentTag}
-                            </span>
+                            {sr.sentimentTag?.trim() && (
+                              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-[#282A2C] text-[#C4C7C5]">
+                                {sr.sentimentTag}
+                              </span>
+                            )}
                           </div>
                         </div>
                         <p className="text-[11px] leading-relaxed text-[#C4C7C5]">
@@ -294,82 +418,75 @@ export function VerdictCard({
               </div>
             )}
 
-            {/* Top Pros, Cons, and Complaints */}
-            <div className="grid grid-cols-1 gap-3 border-t border-[#444746]/20 pt-3 md:grid-cols-3">
-              <div>
-                <div className="mb-1 font-medium text-[#34A853]">Top pros</div>
-                <ul className="space-y-1 text-[#C4C7C5]">
-                  {(reviewSummary.topPros.length ? reviewSummary.topPros : ['None highlighted yet']).map((pro, i) => (
-                    <li key={i}>• {pro}</li>
-                  ))}
-                </ul>
+            {/* Top Pros, Cons, and Complaints (only non-empty columns rendered) */}
+            {reviewColumns.length > 0 && (
+              <div
+                className={`grid grid-cols-1 gap-3 ${
+                  validSocialReviews.length > 0 ? 'border-t border-[#444746]/20 pt-3' : ''
+                } ${reviewGridColsClass}`}
+              >
+                {reviewColumns.map((col) => (
+                  <div key={col.title}>
+                    <div className={`mb-1 font-medium ${col.colorClass}`}>{col.title}</div>
+                    <ul className="space-y-1 text-[#C4C7C5]">
+                      {col.items.map((item, i) => (
+                        <li key={i}>• {item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
               </div>
-              <div>
-                <div className="mb-1 font-medium text-[#FBBC04]">Top cons</div>
-                <ul className="space-y-1 text-[#C4C7C5]">
-                  {(reviewSummary.topCons.length ? reviewSummary.topCons : ['None reported in found reviews']).map((con, i) => (
-                    <li key={i}>• {con}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <div className="mb-1 font-medium text-[#EA4335]">Recurring complaints</div>
-                <ul className="space-y-1 text-[#C4C7C5]">
-                  {(reviewSummary.recurringComplaints.length
-                    ? reviewSummary.recurringComplaints
-                    : ['No recurring complaint pattern found']
-                  ).map((item, i) => (
-                    <li key={i}>• {item}</li>
-                  ))}
-                </ul>
-              </div>
-            </div>
+            )}
           </div>
         )}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#444746]/40 pt-3 text-xs">
-        <div className="flex items-center gap-2">
-          {onSaveToBoard && (
-            <button
-              type="button"
-              onClick={() => onSaveToBoard(verdict)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors ${
-                isSaved
-                  ? 'border-[#4285F4]/40 bg-[#4285F4]/15 text-[#8AB4F8]'
-                  : 'border-[#444746]/40 text-[#C4C7C5] hover:bg-[#282A2C] hover:text-[#E3E3E3]'
-              }`}
+      {(onSaveToBoard || onCompare || hasValidUrl) && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#444746]/40 pt-3 text-xs">
+          <div className="flex items-center gap-2">
+            {onSaveToBoard && (
+              <button
+                type="button"
+                onClick={() => onSaveToBoard(verdict)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                  isSaved
+                    ? 'border-[#4285F4]/40 bg-[#4285F4]/15 text-[#8AB4F8]'
+                    : 'border-[#444746]/40 text-[#C4C7C5] hover:bg-[#282A2C] hover:text-[#E3E3E3]'
+                }`}
+              >
+                {isSaved ? <MdBookmarkAdded className="h-3.5 w-3.5" /> : <MdBookmark className="h-3.5 w-3.5" />}
+                <span>{isSaved ? 'Saved' : 'Save'}</span>
+              </button>
+            )}
+            {onCompare && (
+              <button
+                type="button"
+                onClick={() => onCompare(verdict)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors ${
+                  isCompared
+                    ? 'border-[#4285F4]/40 bg-[#4285F4]/15 text-[#8AB4F8]'
+                    : 'border-[#444746]/40 text-[#C4C7C5] hover:bg-[#282A2C] hover:text-[#E3E3E3]'
+                }`}
+              >
+                <MdCompareArrows className="h-3.5 w-3.5" />
+                <span>{isCompared ? 'Comparing' : 'Compare'}</span>
+              </button>
+            )}
+          </div>
+
+          {hasValidUrl && (
+            <a
+              href={listing.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#4285F4]/15 border border-[#4285F4]/30 px-3 py-1.5 text-xs font-medium text-[#8AB4F8] hover:bg-[#4285F4]/25 transition-colors"
             >
-              {isSaved ? <MdBookmarkAdded className="h-3.5 w-3.5" /> : <MdBookmark className="h-3.5 w-3.5" />}
-              <span>{isSaved ? 'Saved' : 'Save'}</span>
-            </button>
-          )}
-          {onCompare && (
-            <button
-              type="button"
-              onClick={() => onCompare(verdict)}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 transition-colors ${
-                isCompared
-                  ? 'border-[#4285F4]/40 bg-[#4285F4]/15 text-[#8AB4F8]'
-                  : 'border-[#444746]/40 text-[#C4C7C5] hover:bg-[#282A2C] hover:text-[#E3E3E3]'
-              }`}
-            >
-              <MdCompareArrows className="h-3.5 w-3.5" />
-              <span>{isCompared ? 'Comparing' : 'Compare'}</span>
-            </button>
+              <span>View Real Product</span>
+              <MdOpenInNew className="h-3.5 w-3.5" />
+            </a>
           )}
         </div>
-
-        <a
-          href={listing.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-lg bg-[#4285F4]/15 border border-[#4285F4]/30 px-3 py-1.5 text-xs font-medium text-[#8AB4F8] hover:bg-[#4285F4]/25 transition-colors"
-        >
-          <span>View Real Product</span>
-          <MdOpenInNew className="h-3.5 w-3.5" />
-        </a>
-      </div>
+      )}
     </article>
   );
 }

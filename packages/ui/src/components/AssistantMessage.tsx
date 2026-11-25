@@ -7,7 +7,27 @@ import {
 } from 'react-icons/md';
 import { VerdictLogo } from './VerdictLogo';
 import { InferenceBadge } from './InferenceBadge';
+import { MarkdownContent } from './MarkdownContent';
 import type { InferenceSourceType, GroundingMetadata } from '@verdict/core';
+
+function isRedditSource(uri: string, title: string): boolean {
+  const normalizedTitle = title.trim();
+  if (/reddit\b/i.test(normalizedTitle) || /\br\/[\w-]+/i.test(normalizedTitle)) {
+    return true;
+  }
+
+  try {
+    const hostname = new URL(uri).hostname.toLowerCase();
+    return (
+      hostname === 'reddit.com' ||
+      hostname.endsWith('.reddit.com') ||
+      hostname === 'redd.it' ||
+      hostname.endsWith('.redd.it')
+    );
+  } catch {
+    return false;
+  }
+}
 
 interface AssistantMessageProps {
   content?: string;
@@ -48,6 +68,10 @@ export function AssistantMessage({
   const hasGrounding = Boolean(
     groundingMeta?.groundingChunks?.length || groundingMeta?.searchEntryPointHtml,
   );
+  const visibleGroundingChunks = (groundingMeta?.groundingChunks || []).filter(
+    (chunk) =>
+      chunk.web && !isRedditSource(chunk.web.uri, chunk.web.title || ''),
+  );
 
   return (
     <div className={`w-full my-6 sm:my-8 text-sm sm:text-[15px] leading-relaxed space-y-3.5 ${className}`}>
@@ -73,12 +97,10 @@ export function AssistantMessage({
       <div className="w-full space-y-3.5 pl-0 sm:pl-1">
         {/* Streaming text or markdown */}
         {content && (
-          <div className="text-[#E3E3E3] whitespace-pre-wrap leading-relaxed sm:leading-7 text-sm sm:text-[15px]">
-            {content}
-            {isStreaming && (
-              <span className="inline-block w-1.5 h-4 ml-1.5 bg-[#4285F4] animate-pulse align-middle rounded-full" />
-            )}
-          </div>
+          <MarkdownContent
+            content={content}
+            isStreaming={isStreaming}
+          />
         )}
 
         {/* Child interactive components (Requirement chips, Verdict cards, Status stream) */}
@@ -93,10 +115,10 @@ export function AssistantMessage({
         )}
 
         {/* Grounding Source Chunks */}
-        {groundingMeta?.groundingChunks && groundingMeta.groundingChunks.length > 0 && (
+        {visibleGroundingChunks.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-[#8E918F]">
             <span className="font-medium text-[#C4C7C5]">Sources:</span>
-            {groundingMeta.groundingChunks.map((chunk, idx) => {
+            {visibleGroundingChunks.map((chunk, idx) => {
               if (!chunk.web) return null;
               return (
                 <a

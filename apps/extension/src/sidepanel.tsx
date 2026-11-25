@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import {
   VerdictLogo,
@@ -33,6 +33,8 @@ function SidePanelApp() {
   const [activePageProduct, setActivePageProduct] = useState<any>(null);
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
   const [routingPref, setRoutingPref] = useState<RoutingPreference>('auto');
+  const hasCheckedPendingRef = useRef(false);
+  const inFlightRef = useRef(false);
 
   // Monitor network status
   useEffect(() => {
@@ -48,6 +50,9 @@ function SidePanelApp() {
 
   // Check for active product or pending image search on mount
   useEffect(() => {
+    if (hasCheckedPendingRef.current) return;
+    hasCheckedPendingRef.current = true;
+
     // 1. Check storage for pending image search or active page product
     chrome.storage?.local?.get(['pendingImageSearch', 'activePageProduct'], (data) => {
       if (data.pendingImageSearch) {
@@ -82,7 +87,8 @@ function SidePanelApp() {
     image?: { base64: string; mimeType: string },
     mode: RoutingPreference = 'auto',
   ) => {
-    if (loading) return;
+    if ((!prompt.trim() && !image) || loading || inFlightRef.current) return;
+    inFlightRef.current = true;
     setLoading(true);
 
     const userMsg: ChatMessage = {
@@ -167,6 +173,7 @@ function SidePanelApp() {
         },
       ]);
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
       setActiveStep(null);
     }
