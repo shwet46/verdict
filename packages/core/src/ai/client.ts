@@ -16,7 +16,7 @@ let aiInstance: AI;
 
 export function getAIInstance(): AI {
   if (!aiInstance) {
-    initAppCheck();
+    const appCheck = initAppCheck();
     const proc = typeof globalThis !== 'undefined' ? (globalThis as any).process : undefined;
     const location =
       (typeof import.meta !== 'undefined' ? import.meta.env?.VITE_GOOGLE_CLOUD_LOCATION : undefined) ||
@@ -32,7 +32,7 @@ export function getAIInstance(): AI {
         backendType === 'google_ai'
           ? new GoogleAIBackend()
           : new AgentPlatformBackend(location),
-      useLimitedUseAppCheckTokens: true,
+      useLimitedUseAppCheckTokens: Boolean(appCheck),
     });
   }
   return aiInstance;
@@ -57,6 +57,21 @@ export function getCloudModelName(): string {
   );
 }
 
+/**
+ * Checks whether Chrome's built-in Prompt API (Gemini Nano) is exposed in the current runtime.
+ * Prevents burning 15s timeouts on PREFER_ON_DEVICE when running in Node or non-Nano browsers.
+ */
+export function hasBrowserOnDeviceAI(): boolean {
+  if (typeof globalThis === 'undefined') return false;
+  const g = globalThis as any;
+  if (g.LanguageModel && typeof g.LanguageModel.create === 'function') return true;
+  if (typeof window !== 'undefined') {
+    const w = window as any;
+    if (w.ai?.languageModel) return true;
+  }
+  return false;
+}
+
 export type VerdictInferenceMode =
   | 'PREFER_ON_DEVICE'
   | 'ONLY_ON_DEVICE'
@@ -73,16 +88,18 @@ const INFERENCE_MODE_MAP: Record<
   ONLY_IN_CLOUD: InferenceMode.ONLY_IN_CLOUD,
 };
 
+export interface CreateModelOptions {
+  responseMimeType?: string;
+  responseSchema?: unknown;
+  tools?: unknown[];
+  systemInstruction?: string;
+  onDeviceParams?: Record<string, unknown>;
+  inCloudParams?: Record<string, unknown>;
+}
+
 export function createModel(
   mode: VerdictInferenceMode,
-  options?: {
-    responseMimeType?: string;
-    responseSchema?: unknown;
-    tools?: unknown[];
-    systemInstruction?: string;
-    onDeviceParams?: Record<string, unknown>;
-    inCloudParams?: Record<string, unknown>;
-  },
+  options?: CreateModelOptions,
 ): GenerativeModel {
   const ai = getAIInstance();
   const cloudModel = getCloudModelName();
@@ -153,8 +170,8 @@ export function formatAIError(err: unknown): {
   if (lower.includes('timeout') || lower.includes('timed out')) {
     return {
       code: 'AI_TIMEOUT',
-      userMessage: 'Live web search & verification timed out.',
-      setupHint: 'Check your network connection and try again with a concise product description.',
+      userMessage: msg,
+      setupHint: 'Retry the request or switch routing to Cloud if on-device Nano is busy/downloading.',
     };
   }
 

@@ -2,6 +2,9 @@ import {
   createModel,
   getInferenceSource,
   formatAIError,
+  hasBrowserOnDeviceAI,
+  type CreateModelOptions,
+  type VerdictInferenceMode,
 } from './client';
 import { resolveInferenceMode } from './routing';
 import {
@@ -17,7 +20,6 @@ import type {
   ProductVerdict,
   ClaimEvidence,
   ReviewSummary,
-  SocialPlatformReview,
   GroundingMetadata,
 } from '../types';
 
@@ -45,6 +47,7 @@ const KNOWN_SELLER_NAMES: Array<[string, string]> = [
   ['nykaafashion', 'Nykaa Fashion'],
   ['nykaa', 'Nykaa'],
   ['myntra', 'Myntra'],
+  ['savana', 'Savana'],
   ['ajio', 'Ajio'],
   ['palmonas', 'Palmonas'],
   ['giva', 'GIVA'],
@@ -52,6 +55,11 @@ const KNOWN_SELLER_NAMES: Array<[string, string]> = [
   ['tatacliq', 'Tata CLiQ'],
   ['flipkart', 'Flipkart'],
   ['snitch', 'Snitch'],
+  ['croma', 'Croma'],
+  ['reliancedigital', 'Reliance Digital'],
+  ['vijaysales', 'Vijay Sales'],
+  ['meckeys', 'Meckeys'],
+  ['keychron', 'Keychron'],
   ['miabytanishq', 'Mia by Tanishq'],
   ['tanishq', 'Tanishq'],
   ['bluestone', 'BlueStone'],
@@ -67,6 +75,8 @@ const KNOWN_SELLER_NAMES: Array<[string, string]> = [
   ['everlane', 'Everlane'],
   ['target', 'Target'],
   ['walmart', 'Walmart'],
+  ['apple', 'Apple'],
+  ['sony', 'Sony'],
 ];
 
 const PLACEHOLDER_URL_PATTERNS = [
@@ -83,7 +93,113 @@ const PLACEHOLDER_URL_PATTERNS = [
   'cheap-fake',
   'retailer.com',
   'brandstore.com',
+  'store.example.org',
 ];
+
+const NON_PRODUCT_DOMAINS = [
+  'reddit.com',
+  'youtube.com',
+  'youtu.be',
+  'quora.com',
+  'pinterest.com',
+  'instagram.com',
+  'facebook.com',
+  'twitter.com',
+  'x.com',
+  'wikipedia.org',
+  'medium.com',
+  'grabon.in',
+  'pricehistory.app',
+  'pricehistoryapp.com',
+  'buyhatke.com',
+  'smartprix.com',
+  '91mobiles.com',
+  'gsmarena.com',
+  'gizbot.com',
+  'techradar.com',
+  'tomsguide.com',
+  'pcmag.com',
+  'nytimes.com',
+  'wirecutter.com',
+  'gqindia.com',
+  'vogue.in',
+  'elle.in',
+  'herzindagi.com',
+  'indianexpress.com',
+  'trustpilot.com',
+  'justdial.com',
+  'business.amazon.in',
+];
+
+/**
+ * Checks whether a URL points to a review blog, forum, price-tracker, editorial article,
+ * or store category/homepage rather than an actual purchasable product listing.
+ */
+export function isNonProductPage(rawUrl: string, title: string = ''): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    const hostLower = parsed.hostname.toLowerCase().replace(/^www\./, '');
+    const pathLower = parsed.pathname.toLowerCase();
+    const titleLower = title.toLowerCase();
+
+    if (hostLower === 'vertexaisearch.cloud.google.com') {
+      // Redirect URI not yet resolved in browser — check title heuristics only
+      if (/\b(reddit|youtube|pinterest|quora|pricehistory|buyhatke|grabon|best\s+\d+|top\s+\d+)\b/i.test(titleLower)) {
+        return true;
+      }
+      return false;
+    }
+
+    if (NON_PRODUCT_DOMAINS.some((d) => hostLower === d || hostLower.endsWith(`.${d}`))) {
+      return true;
+    }
+
+    // Reject store editorial/blog subpaths
+    if (pathLower.includes('/unboxed/') || pathLower.includes('/blog/') || pathLower.includes('/discover-more/')) {
+      return true;
+    }
+
+    // Reject root homepages
+    if (!pathLower || pathLower === '/' || pathLower.length <= 1) {
+      return true;
+    }
+
+    // Reject category/collection index pages when they don't look like product detail pages
+    if (
+      pathLower.includes('/collections/') ||
+      pathLower.includes('/brands/') ||
+      pathLower.includes('/category/') ||
+      pathLower.includes('/categories/') ||
+      /^\/[^/]+\/c\/\d+/.test(pathLower)
+    ) {
+      return true;
+    }
+
+    // Myntra product pages always end with /buy or contain numeric product IDs
+    if (hostLower.includes('myntra.com') && !pathLower.endsWith('/buy') && !/\/\d{5,}(\/|$)/.test(pathLower)) {
+      return true;
+    }
+
+    // Nykaa product pages contain /p/
+    if (hostLower.includes('nykaa.com') && !pathLower.includes('/p/')) {
+      return true;
+    }
+
+    // Amazon product pages contain /dp/ or /gp/product/
+    if (hostLower.includes('amazon.') && !pathLower.includes('/dp/') && !pathLower.includes('/gp/product/')) {
+      return true;
+    }
+
+    // Savana product pages use /details/ or sharein.savana.com/da/details/
+    if (hostLower.includes('savana.com') && !pathLower.includes('/details/') && !pathLower.includes('/goods/')) {
+      return true;
+    }
+
+    return false;
+  } catch {
+    return true;
+  }
+}
 
 /**
  * Checks that a product URL is a real external HTTP(S) link and not a synthetic placeholder or generic search page.
@@ -128,10 +244,9 @@ export function isVerifiedRealUrl(
       );
       if (matchesUri) return true;
 
-      const matchesGroundedTextOrDomain =
-        allowedDomainsOrUrls.includes(trimmed) &&
-        parsed.pathname.length > 1;
-      return matchesGroundedTextOrDomain;
+      const matchesExplicitAllowed =
+        allowedDomainsOrUrls.includes(trimmed) && parsed.pathname.length > 1;
+      return matchesExplicitAllowed;
     }
 
     // Require at least a path segment when grounding URIs are empty (e.g., direct URL validation)
@@ -176,7 +291,9 @@ export function extractUrlAndSellerInfo(text: string): ExtractedUrlInfo | null {
 
     const segments = pathname.split('/').filter(Boolean);
     let lastSegment = segments[segments.length - 1] || '';
-    if (lastSegment.includes('dp') || lastSegment.length < 4) {
+    if (lastSegment === 'buy' && segments.length >= 2) {
+      lastSegment = segments[segments.length - 3] || segments[segments.length - 2] || lastSegment;
+    } else if (lastSegment.includes('dp') || lastSegment.length < 4) {
       lastSegment = segments[segments.length - 2] || lastSegment;
     }
     lastSegment = lastSegment.split('?')[0].replace(/\.(html|php|aspx|htm)$/i, '');
@@ -186,7 +303,7 @@ export function extractUrlAndSellerInfo(text: string): ExtractedUrlInfo | null {
       .replace(/[0-9]+/g, ' ')
       .trim()
       .split(/\s+/)
-      .filter((w) => w.length > 1 && !['dp', 'product', 'products', 'item', 'listing'].includes(w.toLowerCase()));
+      .filter((w) => w.length > 1 && !['dp', 'p', 'buy', 'product', 'products', 'item', 'listing', 'details'].includes(w.toLowerCase()));
 
     const inferredTitle =
       words.length > 0
@@ -231,7 +348,7 @@ export function isConversationalQuery(userMessage: string): boolean {
 
   const hasInfoPattern = infoPatterns.some((p) => p.test(text));
   const hasShoppingIntent =
-    /(find me|buy|under\s*[$₹]|under\s*rs|search for|verify|price|budget|looking for|recommend a product|which one should i buy|myntra|nykaa|palmonas|giva|flipkart|meesho|ajio|amazon)/i.test(
+    /(find me|buy|under\s*[$₹]|under\s*rs|search for|verify|price|budget|looking for|recommend a product|which one should i buy|savana|myntra|nykaa|palmonas|giva|flipkart|meesho|ajio|amazon|croma|meckeys|keychron|reliance digital|vijay sales)/i.test(
       text,
     );
 
@@ -239,30 +356,42 @@ export function isConversationalQuery(userMessage: string): boolean {
 }
 
 /**
- * Attempts to resolve a Google Grounding redirect URI to its final destination URL.
- * Falls back to the original URI cleanly in browsers where CORS blocks redirect header inspection.
+ * Attempts to resolve a Google Grounding redirect URI to its final destination URL (follows up to 4 hops).
+ * Falls back cleanly in browsers where CORS blocks redirect header inspection.
  */
 async function resolveGroundingRedirect(uri: string): Promise<string> {
   if (!uri || !uri.includes('vertexaisearch.cloud.google.com/grounding-api-redirect/')) {
     return uri;
   }
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3000);
-    const res = await fetch(uri, {
-      method: 'GET',
-      redirect: 'manual',
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    const loc = res.headers.get('location');
-    if (loc && /^https?:\/\//i.test(loc) && !PLACEHOLDER_URL_PATTERNS.some((p) => loc.toLowerCase().includes(p))) {
-      return loc;
-    }
-  } catch {
-    // Browser CORS or network timeout: keep the valid grounding redirect URI
+  // In browsers, fetch with redirect:'manual' produces opaque redirects where Location is inaccessible due to CORS.
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    return uri;
   }
-  return uri;
+  let current = uri;
+  for (let hop = 0; hop < 4; hop++) {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(current, {
+        method: 'GET',
+        redirect: 'manual',
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      const loc = res.headers.get('location');
+      if (loc && /^https?:\/\//i.test(loc) && !PLACEHOLDER_URL_PATTERNS.some((p) => loc.toLowerCase().includes(p))) {
+        current = loc;
+        if (!current.includes('vertexaisearch.cloud.google.com/grounding-api-redirect/')) {
+          return current;
+        }
+      } else {
+        break;
+      }
+    } catch {
+      break;
+    }
+  }
+  return current;
 }
 
 export async function withTimeout<T>(
@@ -302,6 +431,48 @@ function parseJsonResponse(text: string): any {
     }
     throw new Error('Model returned non-JSON output');
   }
+}
+
+/**
+ * Executes a JSON-producing Gemini call, automatically bypassing/falling back from
+ * PREFER_ON_DEVICE to ONLY_IN_CLOUD if on-device Nano is unavailable, times out, or returns invalid JSON.
+ */
+async function generateJsonWithHybridFallback(
+  mode: VerdictInferenceMode,
+  modelOptions: CreateModelOptions,
+  promptParts: any,
+  taskName: string,
+  cloudTimeoutMs: number = 60000,
+): Promise<{ parsed: any; inferenceSource: InferenceSourceType }> {
+  const effectiveMode: VerdictInferenceMode =
+    mode === 'PREFER_ON_DEVICE' && !hasBrowserOnDeviceAI() ? 'ONLY_IN_CLOUD' : mode;
+
+  if (effectiveMode === 'PREFER_ON_DEVICE') {
+    try {
+      const nanoModel = createModel('PREFER_ON_DEVICE', modelOptions);
+      const result = await withTimeout(
+        nanoModel.generateContent(promptParts),
+        12000,
+        `${taskName} (on-device)`,
+      );
+      const parsed = parseJsonResponse(result.response.text());
+      return { parsed, inferenceSource: getInferenceSource(result.response) };
+    } catch {
+      // Transparently fall back to Cloud Gemini when on-device Nano stalls, errors, or returns non-JSON
+    }
+  }
+
+  const cloudModel = createModel(
+    effectiveMode === 'ONLY_ON_DEVICE' ? 'ONLY_ON_DEVICE' : 'ONLY_IN_CLOUD',
+    modelOptions,
+  );
+  const result = await withTimeout(
+    cloudModel.generateContent(promptParts),
+    cloudTimeoutMs,
+    taskName,
+  );
+  const parsed = parseJsonResponse(result.response.text());
+  return { parsed, inferenceSource: getInferenceSource(result.response) };
 }
 
 /**
@@ -426,8 +597,26 @@ export async function parseRequest(
   const hasImage = Boolean(imageInput);
   const { mode } = resolveInferenceMode('parseRequest', userPref, { hasImage });
 
-  const model = createModel(mode, {
-    systemInstruction: `You are Verdict, an expert AI shopping verification assistant.
+  const promptParts: any[] = [];
+  if (userMessage.trim()) {
+    promptParts.push(userMessage.trim());
+  } else if (imageInput) {
+    promptParts.push('Identify the product in this image and extract searchable attributes and any implied requirements.');
+  }
+  if (imageInput) {
+    promptParts.push({
+      inlineData: {
+        data: imageInput.base64,
+        mimeType: imageInput.mimeType,
+      },
+    });
+  }
+
+  try {
+    const { parsed, inferenceSource } = await generateJsonWithHybridFallback(
+      mode,
+      {
+        systemInstruction: `You are Verdict, an expert AI shopping verification assistant.
 Analyze the user's product description, any pasted URL, and/or attached product photo to extract exact, searchable product identity and constraints.
 If an image is provided:
 - Identify the specific product type, visible brand/model (if discernible), style, color, finish, and apparent material/features.
@@ -448,33 +637,12 @@ Return ONLY a valid JSON object:
   "suggestedQuestions": []
 }
 Set needsClarification to true ONLY if the input is too vague to search for any real product (e.g. "buy something nice" with no product type and no image).`,
-    responseMimeType: 'application/json',
-  });
-
-  const promptParts: any[] = [];
-  if (userMessage.trim()) {
-    promptParts.push(userMessage.trim());
-  } else if (imageInput) {
-    promptParts.push('Identify the product in this image and extract searchable attributes and any implied requirements.');
-  }
-  if (imageInput) {
-    promptParts.push({
-      inlineData: {
-        data: imageInput.base64,
-        mimeType: imageInput.mimeType,
+        responseMimeType: 'application/json',
       },
-    });
-  }
-
-  try {
-    const result = await withTimeout(
-      model.generateContent(promptParts),
-      35000,
+      promptParts,
       'parseRequest',
+      60000,
     );
-    const response = result.response;
-    const inferenceSource = getInferenceSource(response);
-    const parsed = parseJsonResponse(response.text());
 
     if (Array.isArray(parsed.requirements)) {
       parsed.requirements = parsed.requirements.map((r: any, idx: number) => ({
@@ -531,7 +699,7 @@ Set needsClarification to true ONLY if the input is too vague to search for any 
 /**
  * 2. discoverProducts: Uses Google Search Grounding (+ URL Context if a direct URL is given,
  *    and Vision if an image is attached) to find REAL, currently available products and REAL URLs.
- *    Strictly rejects fake/placeholder URLs and never falls back to static fake catalogs.
+ *    Strictly rejects fake/placeholder URLs, editorial blogs, and category homepages.
  */
 export async function discoverProducts(
   productDescription: string,
@@ -556,31 +724,30 @@ export async function discoverProducts(
     tools.push({ urlContext: {} });
   }
 
-  // Step 1: Grounded web search in Cloud (no responseMimeType allowed alongside search tools)
   const step1Model = createModel('ONLY_IN_CLOUD', {
     tools,
     systemInstruction: `You are Verdict's live web product researcher.
-Use Google Search${urlInfo ? ' and URL Context' : ''} to find REAL, currently available product pages that match the user's product description${imageInput ? ', uploaded photo,' : ''} and constraints.
+Use Google Search${urlInfo ? ' and URL Context' : ''} to find REAL, currently purchasable INDIVIDUAL PRODUCT PAGES (not review blogs, not category pages, not homepages, not search pages) matching the user's product description${imageInput ? ', uploaded photo,' : ''} and constraints.
 
-CRITICAL RULES FOR REAL PRODUCT LINKS:
-1. Only report actual products you found in the Google Search${urlInfo ? ' / URL Context' : ''} results.
-2. NEVER invent, guess, or synthesize product URLs, Amazon ASINs, prices, or store pages.
-3. For each product found, clearly state:
+CRITICAL RULES FOR REAL EXACT PRODUCT LINKS:
+1. Only report actual individual product pages returned in the Google Search${urlInfo ? ' / URL Context' : ''} results (e.g. Amazon /dp/, Myntra /buy, Nykaa /p/, Savana /details/, Flipkart /p/, Keychron /products/, Meckeys /shop/, Croma /p/, Reliance Digital /product/, Vijay Sales /p/, Palmonas /products/).
+2. NEVER report blog listicles, YouTube videos, Reddit threads, price-history trackers, or generic category pages as product listings.
+3. NEVER invent, guess, or synthesize product URLs, Amazon ASINs, or prices.
+4. For each real product page found, clearly state:
    - Exact product title from the listing
-   - Retailer / seller name and domain (e.g., Amazon India, Myntra, Nykaa, Target, Official Brand Store)
+   - Retailer / seller name and domain (e.g., Amazon India, Myntra, Nykaa, Savana, Flipkart, Keychron India, Meckeys, Croma, Reliance Digital)
    - Current listed price and currency (only if explicitly seen in the page/search snippet; otherwise write "Price not shown")
    - Shipping & return policy if found
-   - Verified material / technical specifications found on the page
-   - Which search result / source page it came from.`,
+   - Verified material / technical specifications found on the page.`,
   });
 
   const searchPrompt = urlInfo
     ? `Audit this exact product page URL: ${urlInfo.url} (${urlInfo.seller}).
-Extract its real title, current price, currency, materials/specs, shipping, and return policy, AND search Google for 2-4 comparable real alternatives matching: ${productDescription}. Constraints: ${reqSummary}`
-    : `Search the web for real, currently purchasable products matching:
+Extract its real title, current price, currency, materials/specs, shipping, and return policy, AND search Google for 2-4 comparable real individual product pages matching: ${productDescription}. Constraints: ${reqSummary}`
+    : `Search Google for real, currently purchasable individual product pages matching:
 Product: ${productDescription}
 Constraints: ${reqSummary}
-Find 3 to 6 distinct real product listings across reputable retailers/brand sites that closely match the constraints (and visual appearance if an image is attached).`;
+Target reputable retailers & brand stores (e.g. Amazon.in, Myntra, Nykaa, Savana, Flipkart, Keychron, Meckeys, Croma, Reliance Digital, Vijay Sales, Palmonas, official brand stores). Find 3 to 6 distinct real product pages that closely match the constraints${imageInput ? ' and the attached image' : ''}.`;
 
   const step1Parts: any[] = [searchPrompt];
   if (imageInput) {
@@ -640,42 +807,44 @@ Find 3 to 6 distinct real product listings across reputable retailers/brand site
     .map((c) => c.web?.uri || '')
     .filter(Boolean);
 
-  // Extract direct product URLs explicitly cited in the grounded search response text
-  const rawUrlsInText = (rawGroundedText.match(/https?:\/\/[^\s)\]"'>]+/gi) || []).map((u: string) =>
-    u.replace(/[.,;!?]+$/, ''),
-  );
-  const chunkDomainNeedles = groundingChunks
-    .map((c) => (c.web?.title || '').toLowerCase().trim())
-    .filter((t) => t.includes('.'));
-  const verifiedTextUrls = rawUrlsInText.filter((u: string) => {
-    try {
-      const h = new URL(u).hostname.toLowerCase().replace(/^www\./, '');
-      return chunkDomainNeedles.length === 0 || chunkDomainNeedles.some((d) => h.includes(d) || d.includes(h));
-    } catch {
-      return false;
-    }
-  });
-
   const groundingMeta: GroundingMetadata = {
     searchEntryPointHtml,
     searchQueries,
     groundingChunks,
   };
 
-  // Step 2: Structure findings into typed listings, anchored strictly to grounded sources
+  // Step 2: Structure findings into typed listings, anchored STRICTLY to Grounding Sources
   const numberedSources = groundingChunks
     .map((c, idx) => `[${idx}] title="${c.web?.title}" uri="${c.web?.uri}"`)
     .join('\n');
 
   const { mode: step2Mode } = resolveInferenceMode('parseRequest', userPref);
-  const step2Model = createModel(step2Mode, {
-    responseMimeType: 'application/json',
-    systemInstruction: `You are a strict structured-data extractor. Convert the grounded web search findings and Grounding Sources into JSON.
 
-CRITICAL URL INTEGRITY RULES:
-- Each listing MUST reference a real URL from the Grounding Sources list below (specify "groundingIndex": number) OR the exact user-provided URL (${urlInfo?.url || 'none'}).
+  const step2Prompt = `Product request: ${productDescription}
+Constraints: ${reqSummary}
+
+Grounding Sources returned by Google Search:
+${numberedSources || '(None)'}
+
+Grounded Search Findings:
+${rawGroundedText}`;
+
+  let rawListings: any[] = [];
+  let step2InferenceSource: InferenceSourceType = 'IN_CLOUD';
+
+  try {
+    const step2Parsed = await generateJsonWithHybridFallback(
+      step2Mode,
+      {
+        responseMimeType: 'application/json',
+        systemInstruction: `You are a strict structured-data extractor. Convert the grounded web search findings and Grounding Sources into JSON.
+
+CRITICAL URL & SOURCE INTEGRITY RULES:
+- Each listing MUST reference a real retailer/brand product page from the Grounding Sources list below (specify "groundingIndex": number) OR the exact user-provided URL (${urlInfo?.url || 'none'}).
+- NEVER reference Reddit, YouTube, Pinterest, Quora, PriceHistory, BuyHatke, GrabOn, or blog listicles as a product listing.
 - NEVER invent, guess, or fabricate URLs, domains, prices, or specifications.
-- If a product in the text has no matching Grounding Source URI or real verified URL, DO NOT include it.
+- If a product in the text has no matching Grounding Source URI, DO NOT include it.
+- Set "url" to the exact URI from the Grounding Source (or leave "" so groundingIndex resolves it).
 - For "price": extract the numeric price found in the search result. If no numeric price was found, set 0.
 - For "imageUrl": ONLY include if an actual image URL appeared in the text; otherwise set "".
 
@@ -698,29 +867,13 @@ Return JSON:
     }
   ]
 }`,
-  });
-
-  const step2Prompt = `Product request: ${productDescription}
-Constraints: ${reqSummary}
-
-Grounding Sources returned by Google Search:
-${numberedSources || '(None)'}
-
-Grounded Search Findings:
-${rawGroundedText}`;
-
-  let rawListings: any[] = [];
-  let step2InferenceSource: InferenceSourceType = 'IN_CLOUD';
-
-  try {
-    const step2Result = await withTimeout(
-      step2Model.generateContent(step2Prompt),
-      30000,
+      },
+      step2Prompt,
       'discoverProducts (extraction)',
+      35000,
     );
-    step2InferenceSource = getInferenceSource(step2Result.response);
-    const parsed2 = parseJsonResponse(step2Result.response.text());
-    rawListings = Array.isArray(parsed2.listings) ? parsed2.listings : [];
+    step2InferenceSource = step2Parsed.inferenceSource;
+    rawListings = Array.isArray(step2Parsed.parsed?.listings) ? step2Parsed.parsed.listings : [];
   } catch (err: any) {
     const info = formatAIError(err);
     throw new Error(`Could not structure grounded product results: ${info.userMessage}`);
@@ -734,32 +887,30 @@ ${rawGroundedText}`;
     const l = rawListings[i];
     const gIdx = typeof l.groundingIndex === 'number' ? l.groundingIndex : -1;
     const chunkUri = gIdx >= 0 && groundingChunks[gIdx]?.web?.uri ? groundingChunks[gIdx].web!.uri : '';
+    const chunkTitle = gIdx >= 0 && groundingChunks[gIdx]?.web?.title ? groundingChunks[gIdx].web!.title : '';
     const candidateUrl = String(l.url || '').trim();
 
     let resolvedUrl = '';
     if (urlInfo && candidateUrl === urlInfo.url) {
       resolvedUrl = urlInfo.url;
-    } else if (isVerifiedRealUrl(candidateUrl, groundingUris, urlInfo?.url, verifiedTextUrls)) {
+    } else if (chunkUri && isVerifiedRealUrl(chunkUri, groundingUris, urlInfo?.url)) {
+      resolvedUrl = chunkUri;
+    } else if (isVerifiedRealUrl(candidateUrl, groundingUris, urlInfo?.url)) {
       resolvedUrl = candidateUrl;
-    } else if (chunkUri && isVerifiedRealUrl(chunkUri, groundingUris, urlInfo?.url, verifiedTextUrls)) {
-      resolvedUrl = chunkUri;
-    } else if (chunkUri) {
-      resolvedUrl = chunkUri;
     } else {
-      // Try matching by seller/title against groundingChunks
       const sellerLower = String(l.seller || l.sellerDomain || '').toLowerCase();
       const titleWords = String(l.title || '')
         .toLowerCase()
         .split(/\s+/)
         .filter((w) => w.length > 3);
       const matchedChunk = groundingChunks.find((c) => {
-        const chunkTitle = (c.web?.title || '').toLowerCase();
+        const ct = (c.web?.title || '').toLowerCase();
         return (
-          (sellerLower && chunkTitle.includes(sellerLower)) ||
-          titleWords.some((w) => chunkTitle.includes(w))
+          (sellerLower && ct.includes(sellerLower)) ||
+          titleWords.some((w) => ct.includes(w))
         );
       });
-      if (matchedChunk?.web?.uri && isVerifiedRealUrl(matchedChunk.web.uri, groundingUris, urlInfo?.url, verifiedTextUrls)) {
+      if (matchedChunk?.web?.uri && isVerifiedRealUrl(matchedChunk.web.uri, groundingUris, urlInfo?.url)) {
         resolvedUrl = matchedChunk.web.uri;
       }
     }
@@ -773,6 +924,12 @@ ${rawGroundedText}`;
     if (seenUrls.has(finalUrl)) {
       continue;
     }
+
+    // Reject editorial blogs, social sites, price trackers, homepages, and category pages (unless user explicitly provided that URL)
+    if (finalUrl !== urlInfo?.url && isNonProductPage(finalUrl, `${l.title || ''} ${chunkTitle}`)) {
+      continue;
+    }
+
     seenUrls.add(resolvedUrl);
     seenUrls.add(finalUrl);
 
@@ -785,8 +942,8 @@ ${rawGroundedText}`;
         }
       } catch {}
     }
-    if (!sellerDomain && gIdx >= 0 && groundingChunks[gIdx]?.web?.title) {
-      sellerDomain = groundingChunks[gIdx].web!.title;
+    if (!sellerDomain && chunkTitle) {
+      sellerDomain = chunkTitle;
     }
 
     const numericPrice =
@@ -819,23 +976,28 @@ ${rawGroundedText}`;
     });
   }
 
-  // Fallback directly to groundingChunks ONLY if Step 2 dropped everything yet grounding returned real source pages
+  // Fallback directly to groundingChunks ONLY if Step 2 dropped everything yet grounding returned real retailer pages
   if (verifiedListings.length === 0 && groundingChunks.length > 0) {
-    for (const chunk of groundingChunks.slice(0, 5)) {
+    for (const chunk of groundingChunks.slice(0, 6)) {
       const uri = chunk.web?.uri;
       const title = chunk.web?.title || 'Verified Product Listing';
       if (!uri || !isVerifiedRealUrl(uri, groundingUris, urlInfo?.url) || seenUrls.has(uri)) {
         continue;
       }
+      const finalUri = await resolveGroundingRedirect(uri);
+      if (seenUrls.has(finalUri)) continue;
+      if (finalUri !== urlInfo?.url && isNonProductPage(finalUri, title)) continue;
+
       seenUrls.add(uri);
+      seenUrls.add(finalUri);
       let domain = 'web';
       try {
-        const h = new URL(uri).hostname.replace(/^www\./, '');
+        const h = new URL(finalUri).hostname.replace(/^www\./, '');
         if (!h.includes('vertexaisearch.cloud.google.com')) domain = h;
       } catch {}
       verifiedListings.push({
         title,
-        url: uri,
+        url: finalUri,
         imageUrl: '',
         seller: domain !== 'web' ? domain : title.split(/[-|–]/)[0]?.trim() || 'Online Retailer',
         sellerDomain: domain,
@@ -866,8 +1028,9 @@ ${rawGroundedText}`;
 }
 
 /**
- * Optional API-key-free Reddit public JSON fetcher (works in Node/server or non-CORS environments;
- * silently returns [] in strict browser CORS contexts so Google Search Grounding handles Reddit).
+ * API-key-free Reddit discussion fetcher.
+ * Uses PullPush public Reddit submission search API (CORS-enabled, no API key, no Reddit bot 403 block),
+ * with a non-browser fallback to Reddit's JSON search endpoint.
  */
 export async function fetchPublicRedditPosts(query: string): Promise<
   Array<{
@@ -879,38 +1042,80 @@ export async function fetchPublicRedditPosts(query: string): Promise<
     selftext: string;
   }>
 > {
+  // 1. Primary API-key-free source: PullPush Reddit archive/search API (works in browser & Node with CORS *)
   try {
     const res = await withTimeout(
       fetch(
-        `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&limit=6&sort=relevance`,
+        `https://api.pullpush.io/reddit/search/submission/?q=${encodeURIComponent(query)}&size=6&sort=desc&sort_type=score`,
         {
           headers: {
             Accept: 'application/json',
           },
         },
       ),
-      5000,
-      'redditPublicJson',
+      6000,
+      'redditPullPush',
     );
-    if (!res.ok) return [];
-    const data = (await res.json()) as any;
-    const children = data?.data?.children;
-    if (!Array.isArray(children)) return [];
-    return children.map((c: any) => ({
-      title: String(c.data?.title || ''),
-      subreddit: c.data?.subreddit ? `r/${c.data.subreddit}` : 'Reddit',
-      url: c.data?.permalink ? `https://www.reddit.com${c.data.permalink}` : '',
-      score: Number(c.data?.score || 0),
-      numComments: Number(c.data?.num_comments || 0),
-      selftext: String(c.data?.selftext || '').slice(0, 300),
-    }));
+    if (res.ok) {
+      const data = (await res.json()) as any;
+      const items = data?.data;
+      if (Array.isArray(items) && items.length > 0) {
+        return items.map((c: any) => ({
+          title: String(c.title || ''),
+          subreddit: c.subreddit ? `r/${c.subreddit}` : 'Reddit',
+          url: c.permalink
+            ? `https://www.reddit.com${c.permalink}`
+            : c.full_link || '',
+          score: Number(c.score || 0),
+          numComments: Number(c.num_comments || 0),
+          selftext: String(c.selftext || '').slice(0, 350),
+        }));
+      }
+    }
   } catch {
-    return [];
+    // Fall through cleanly
   }
+
+  // 2. Non-browser fallback (browsers block reddit.com/search.json via CORS/403)
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    try {
+      const res = await withTimeout(
+        fetch(
+          `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&limit=6&sort=relevance`,
+          {
+            headers: {
+              Accept: 'application/json',
+              'User-Agent': 'web:verdict-app:v1.0.0 (by /u/verdict_dev)',
+            },
+          },
+        ),
+        5000,
+        'redditPublicJson',
+      );
+      if (res.ok) {
+        const data = (await res.json()) as any;
+        const children = data?.data?.children;
+        if (Array.isArray(children)) {
+          return children.map((c: any) => ({
+            title: String(c.data?.title || ''),
+            subreddit: c.data?.subreddit ? `r/${c.data.subreddit}` : 'Reddit',
+            url: c.data?.permalink ? `https://www.reddit.com${c.data.permalink}` : '',
+            score: Number(c.data?.score || 0),
+            numComments: Number(c.data?.num_comments || 0),
+            selftext: String(c.data?.selftext || '').slice(0, 300),
+          }));
+        }
+      }
+    } catch {
+      // Handled gracefully by Google Search Grounding site:reddit.com
+    }
+  }
+
+  return [];
 }
 
 /**
- * 3. summarizeReviews: Searches product pages, Reddit (via Google Search site:reddit.com + public JSON, NO Reddit API key),
+ * 3. summarizeReviews: Searches product pages, Reddit (via PullPush + Google Search site:reddit.com, NO Reddit API key),
  *    and social media for REAL customer feedback on the discovered product(s).
  *    Never fabricates fake quotes or mention counts.
  */
@@ -943,70 +1148,132 @@ export async function summarizeReviewsForListings(
     return { data: {}, inferenceSource: 'IN_CLOUD' };
   }
 
-  // Opportunistic Reddit public JSON lookup (no API key needed; works in Node / server / extension)
+  // 1. API-key-free Reddit posts via PullPush + Google Search Grounding (product pages + site:reddit.com)
   const publicRedditByUrl: Record<string, any[]> = {};
   await Promise.all(
     targetListings.map(async (l) => {
-      const posts = await fetchPublicRedditPosts(`${l.title} review`);
+      const shortQuery = l.title.split(/\s+/).slice(0, 5).join(' ');
+      const posts = await fetchPublicRedditPosts(shortQuery);
       if (posts.length > 0) {
         publicRedditByUrl[l.url] = posts;
       }
     }),
   );
 
-  // Step 1: Grounded Review Search via Google Search + public Reddit JSON (NO Reddit API key required)
-  // Uses googleSearch only (not urlContext) so anti-bot store firewalls cannot stall the review audit.
-  const tools: any[] = [{ googleSearch: {} }];
-  const searchModel = createModel('ONLY_IN_CLOUD', {
-    tools,
-    inCloudParams: {
-      generationConfig: {
-        maxOutputTokens: 1400,
-      },
-    },
-    systemInstruction: `You are Verdict's concise review research agent.
-For each candidate product, quickly check Google Search for:
-1. Real buyer pros/cons & recurring complaints (store/web reviews).
-2. Reddit discussions (site:reddit.com) and social/YouTube/reviewer sentiment.
-
-STRICT HONESTY RULES:
-- Report ONLY real feedback found in search results or provided Reddit threads.
-- If no Reddit or social discussion exists for an exact listing, explicitly state "No direct Reddit discussions found" rather than inventing quotes or counts.`,
-  });
-
   const productListBlock = targetListings
     .map(
       (l, i) =>
         `[${i}] ${l.title} (${l.seller})${
           publicRedditByUrl[l.url]?.length
-            ? `\n    Public Reddit threads:\n${publicRedditByUrl[l.url]
+            ? `\n    Fetched Reddit threads (PullPush, no API key):\n${publicRedditByUrl[l.url]
                 .slice(0, 3)
-                .map((p) => `      - ${p.subreddit}: "${p.title}" (${p.url})`)
+                .map(
+                  (p) =>
+                    `      - ${p.subreddit} (score ${p.score}, ${p.numComments} comments): "${p.title}" — ${p.selftext.slice(0, 140)} (${p.url})`,
+                )
                 .join('\n')}`
             : ''
         }`,
     )
     .join('\n\n');
 
-  let rawReviewResearch = '';
+  const tools: any[] = [{ googleSearch: {} }];
+  const generalSearchModel = createModel('ONLY_IN_CLOUD', {
+    tools,
+    inCloudParams: {
+      generationConfig: { maxOutputTokens: 1600 },
+    },
+    systemInstruction: `You are Verdict's product-page & social review research agent.
+Search Google for REAL buyer pros, cons, durability issues, and recurring complaints on store pages, YouTube/social reviewers, and review forums.
+Report ONLY real feedback observed in search results.`,
+  });
+
+  const redditSearchModel = createModel('ONLY_IN_CLOUD', {
+    tools,
+    inCloudParams: {
+      generationConfig: { maxOutputTokens: 1400 },
+    },
+    systemInstruction: `You are Verdict's Reddit & community sentiment researcher.
+Search Reddit (site:reddit.com) for real user discussions, long-term durability reports, and honest buyer warnings for these products.
+Report ONLY real discussions found on Reddit or in the provided PullPush threads. If none exist for an exact item, say "No direct Reddit discussions found".`,
+  });
+
+  let rawGeneralResearch = '';
+  let rawRedditResearch = '';
   let reviewGroundingChunks: Array<{ web?: { uri: string; title: string } }> = [];
 
   try {
-    const searchRes = await withTimeout(
-      searchModel.generateContent(
-        `Find real customer & Reddit (site:reddit.com) review pros, cons, and complaints for:\n\n${productListBlock}`,
+    const [genRes, redRes] = await Promise.allSettled([
+      withTimeout(
+        generalSearchModel.generateContent(
+          `Find real buyer reviews, pros, cons, and recurring complaints from product pages, YouTube, and social media for:\n\n${productListBlock}`,
+        ),
+        90000,
+        'summarizeReviews (buyer & social search)',
       ),
-      60000,
-      'summarizeReviews (web & Reddit search)',
+      withTimeout(
+        redditSearchModel.generateContent(
+          `Search site:reddit.com for real Reddit discussions and community verdicts for:\n\n${targetListings
+            .map((l, i) => `[${i}] ${l.title.split(/\s+/).slice(0, 7).join(' ')}`)
+            .join('\n')}`,
+        ),
+        90000,
+        'summarizeReviews (Reddit search)',
+      ),
+    ]);
+
+    if (genRes.status === 'fulfilled') {
+      rawGeneralResearch = genRes.value.response.text() || '';
+      const rawChunks = (genRes.value.response as any)?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+      if (Array.isArray(rawChunks)) {
+        reviewGroundingChunks.push(
+          ...rawChunks
+            .filter((c: any) => c?.web?.uri)
+            .map((c: any) => ({
+              web: { uri: String(c.web.uri), title: String(c.web.title || c.web.uri) },
+            })),
+        );
+      }
+    }
+
+    if (redRes.status === 'fulfilled') {
+      rawRedditResearch = redRes.value.response.text() || '';
+      const rawChunks = (redRes.value.response as any)?.candidates?.[0]?.groundingMetadata?.groundingChunks;
+      if (Array.isArray(rawChunks)) {
+        reviewGroundingChunks.push(
+          ...rawChunks
+            .filter((c: any) => c?.web?.uri)
+            .map((c: any) => ({
+              web: { uri: String(c.web.uri), title: String(c.web.title || c.web.uri) },
+            })),
+        );
+      }
+    }
+
+    // Also include PullPush Reddit thread URLs in grounding chunks
+    for (const posts of Object.values(publicRedditByUrl)) {
+      for (const p of posts.slice(0, 2)) {
+        if (p.url) {
+          reviewGroundingChunks.push({
+            web: { uri: p.url, title: `${p.subreddit}: ${p.title}` },
+          });
+        }
+      }
+    }
+
+    // Deduplicate chunks
+    reviewGroundingChunks = reviewGroundingChunks.filter(
+      (c, idx, self) => c?.web?.uri && self.findIndex((x) => x.web?.uri === c.web?.uri) === idx,
     );
-    rawReviewResearch = searchRes.response.text() || '';
-    const rawChunks = (searchRes.response as any)?.candidates?.[0]?.groundingMetadata?.groundingChunks;
-    if (Array.isArray(rawChunks)) {
-      reviewGroundingChunks = rawChunks
-        .filter((c: any) => c?.web?.uri)
-        .map((c: any) => ({
-          web: { uri: String(c.web.uri), title: String(c.web.title || c.web.uri) },
-        }));
+
+    if (!rawGeneralResearch && !rawRedditResearch && Object.keys(publicRedditByUrl).length === 0) {
+      const firstErr =
+        genRes.status === 'rejected'
+          ? genRes.reason
+          : redRes.status === 'rejected'
+          ? redRes.reason
+          : new Error('Review search returned no output');
+      throw firstErr;
     }
   } catch (err: any) {
     const info = formatAIError(err);
@@ -1019,13 +1286,21 @@ STRICT HONESTY RULES:
     .join('\n');
 
   const { mode: extractMode } = resolveInferenceMode('summarizeReviews', userPref);
-  const extractModel = createModel(extractMode, {
-    responseMimeType: 'application/json',
-    systemInstruction: `Convert the grounded review research into structured JSON keyed by listing index ("0", "1", ...).
+  const extractPrompt = `Products:\n${productListBlock}\n\nGrounding Sources:\n${sourcesText || '(None)'}\n\nBuyer & Social Review Findings:\n${rawGeneralResearch}\n\nReddit Discussions:\n${rawRedditResearch}`;
+
+  const reviewsByUrl: Record<string, ReviewSummary> = {};
+  let inferenceSource: InferenceSourceType = 'IN_CLOUD';
+
+  try {
+    const structured = await generateJsonWithHybridFallback(
+      extractMode,
+      {
+        responseMimeType: 'application/json',
+        systemInstruction: `Convert the grounded review & Reddit research into structured JSON keyed by listing index ("0", "1", ...).
 RULES:
 - Never fabricate quotes, mention counts, or review sample sizes.
 - If exact review count is unknown, set sampleSize to 0 (or sum only explicit counts reported in the research).
-- Each socialReviews entry MUST reflect real findings from the research and include sourceUrl from the Grounding Sources when available (omit fake placeholders).
+- Each socialReviews entry MUST reflect real findings from the research or PullPush Reddit threads and include sourceUrl from the Grounding Sources / Reddit links when available.
 - If no social discussions were found for a platform, omit that platform rather than inventing a quote.
 
 Return JSON:
@@ -1051,22 +1326,14 @@ Return JSON:
     }
   }
 }`,
-  });
-
-  const extractPrompt = `Products:\n${productListBlock}\n\nGrounding Sources:\n${sourcesText || '(None)'}\n\nGrounded Review Research:\n${rawReviewResearch}`;
-
-  let reviewsByUrl: Record<string, ReviewSummary> = {};
-  let inferenceSource: InferenceSourceType = 'IN_CLOUD';
-
-  try {
-    const extractRes = await withTimeout(
-      extractModel.generateContent(extractPrompt),
-      30000,
+      },
+      extractPrompt,
       'summarizeReviews (structuring)',
+      35000,
     );
-    inferenceSource = getInferenceSource(extractRes.response);
-    const parsed = parseJsonResponse(extractRes.response.text());
-    const byIdx = parsed?.reviewsByIndex || {};
+
+    inferenceSource = structured.inferenceSource;
+    const byIdx = structured.parsed?.reviewsByIndex || {};
 
     targetListings.forEach((listing, idx) => {
       const raw = byIdx[String(idx)];
@@ -1134,12 +1401,6 @@ export async function claimCheck(
   userPref: RoutingPreference = 'auto',
 ): Promise<AITaskResult<ClaimEvidence[]>> {
   const { mode } = resolveInferenceMode('claimCheck', userPref);
-  const model = createModel(mode, {
-    responseMimeType: 'application/json',
-    systemInstruction: `You are an expert product claims verifier.
-Check the candidate listing against each required constraint strictly based on provided specs and description.
-Return JSON: { "claims": [ { "requirement": "...", "status": "pass" | "warning" | "fail", "claim": "...", "evidence": "...", "sourceUrl": "..." } ] }`,
-  });
 
   const prompt = `Listing:
 Title: ${listing.title}
@@ -1152,10 +1413,19 @@ Description: ${listing.description}
 Requirements:
 ${requirements.map((r) => `- ${r.label}: ${r.value}`).join('\n')}`;
 
-  const result = await withTimeout(model.generateContent(prompt), 30000, 'claimCheck');
-  const response = result.response;
-  const inferenceSource = getInferenceSource(response);
-  const parsed = parseJsonResponse(response.text());
+  const { parsed, inferenceSource } = await generateJsonWithHybridFallback(
+    mode,
+    {
+      responseMimeType: 'application/json',
+      systemInstruction: `You are an expert product claims verifier.
+Check the candidate listing against each required constraint strictly based on provided specs and description.
+Return JSON: { "claims": [ { "requirement": "...", "status": "pass" | "warning" | "fail", "claim": "...", "evidence": "...", "sourceUrl": "..." } ] }`,
+    },
+    prompt,
+    'claimCheck',
+    35000,
+  );
+
   const claims = Array.isArray(parsed.claims) ? parsed.claims : [];
   return { data: claims, inferenceSource };
 }
@@ -1196,7 +1466,6 @@ export function evaluateListingsDeterministic(
             socialReviews: [],
           };
 
-    // Convert any real extracted socialQuotes into RawReview entries for heuristic scoring when available
     const realRawReviews: RawReview[] = (reviewSummary.socialReviews || []).map((sr, rIdx) => ({
       id: `rev_${rIdx}`,
       text: sr.communityQuote,
@@ -1230,7 +1499,6 @@ export function evaluateListingsDeterministic(
             },
           };
 
-    // Check obvious constraint mismatches only if AI verdict wasn't already supplied
     const titleLower = listing.title.toLowerCase();
     const descLower = `${listing.description} ${JSON.stringify(listing.specs)}`.toLowerCase();
 
@@ -1361,7 +1629,6 @@ export function evaluateListingsDeterministic(
 
 /**
  * 5. rankAndVerdict: Adjudicates each real candidate product against constraints and real fetched reviews.
- *    (Structured JSON call without search tools so Gemini returns clean schema-compliant verdicts.)
  */
 export async function rankAndVerdict(
   listings: CandidateListing[],
@@ -1371,9 +1638,27 @@ export async function rankAndVerdict(
 ): Promise<AITaskResult<{ groupedVerdicts: Record<string, ProductVerdict[]> }>> {
   const { mode } = resolveInferenceMode('rankAndVerdict', userPref);
 
-  const model = createModel(mode, {
-    responseMimeType: 'application/json',
-    systemInstruction: `You are Verdict's lead product verification adjudicator.
+  const payloadForPrompt = listings.map((l, idx) => ({
+    listingIndex: idx,
+    listing: l,
+    reviews: reviewsByUrl[l.url] || null,
+  }));
+
+  const prompt = `User Requirements:
+${requirements.map((r) => `- ${r.label}: ${r.value}`).join('\n') || '- Match product quality and value'}
+
+Real Candidates & Fetched Reviews:
+${JSON.stringify(payloadForPrompt, null, 2)}`;
+
+  const rawVerdictsByIdx: Record<number, any> = {};
+  let inferenceSource: InferenceSourceType = 'IN_CLOUD';
+
+  try {
+    const structured = await generateJsonWithHybridFallback(
+      mode,
+      {
+        responseMimeType: 'application/json',
+        systemInstruction: `You are Verdict's lead product verification adjudicator.
 Evaluate each candidate product strictly against:
 1. The user's requirements (Material, Budget, Style, Size, Certifications, Return Policy).
 2. The real product specifications & description.
@@ -1413,33 +1698,14 @@ Return JSON with one entry per listing (in the same order):
     }
   ]
 }`,
-  });
-
-  const payloadForPrompt = listings.map((l, idx) => ({
-    listingIndex: idx,
-    listing: l,
-    reviews: reviewsByUrl[l.url] || null,
-  }));
-
-  const prompt = `User Requirements:
-${requirements.map((r) => `- ${r.label}: ${r.value}`).join('\n') || '- Match product quality and value'}
-
-Real Candidates & Fetched Reviews:
-${JSON.stringify(payloadForPrompt, null, 2)}`;
-
-  const rawVerdictsByIdx: Record<number, any> = {};
-  let inferenceSource: InferenceSourceType = 'IN_CLOUD';
-
-  try {
-    const result = await withTimeout(
-      model.generateContent(prompt),
-      40000,
+      },
+      prompt,
       'rankAndVerdict',
+      45000,
     );
-    const response = result.response;
-    inferenceSource = getInferenceSource(response);
-    const parsed = parseJsonResponse(response.text());
-    const rawList = Array.isArray(parsed?.verdicts) ? parsed.verdicts : [];
+
+    inferenceSource = structured.inferenceSource;
+    const rawList = Array.isArray(structured.parsed?.verdicts) ? structured.parsed.verdicts : [];
     rawList.forEach((v: any, i: number) => {
       const idx = typeof v.listingIndex === 'number' ? v.listingIndex : i;
       rawVerdictsByIdx[idx] = v;
@@ -1462,7 +1728,8 @@ ${JSON.stringify(payloadForPrompt, null, 2)}`;
 }
 
 /**
- * 6. streamGeneralAssistantResponse: Streams live Gemini answers for informational/conversational queries.
+ * 6. streamGeneralAssistantResponse: Streams live Gemini answers for informational/conversational queries,
+ *    with automatic Cloud fallback when on-device Nano is unavailable or fails.
  */
 export async function streamGeneralAssistantResponse(
   prompt: string,
@@ -1471,30 +1738,38 @@ export async function streamGeneralAssistantResponse(
   onChunk: (chunkText: string) => void,
   signal?: AbortSignal,
 ): Promise<{ fullText: string; inferenceSource: InferenceSourceType }> {
-  try {
-    const { mode } = resolveInferenceMode('parseRequest', userPref);
-    const model = createModel(mode, { systemInstruction });
+  const { mode } = resolveInferenceMode('parseRequest', userPref);
+  const effectiveMode: VerdictInferenceMode =
+    mode === 'PREFER_ON_DEVICE' && !hasBrowserOnDeviceAI() ? 'ONLY_IN_CLOUD' : mode;
 
+  const runStream = async (runMode: VerdictInferenceMode) => {
+    const model = createModel(runMode, { systemInstruction });
     const streamResult = await model.generateContentStream(prompt);
-
     let fullText = '';
     for await (const chunk of streamResult.stream) {
-      if (signal?.aborted) {
-        break;
-      }
+      if (signal?.aborted) break;
       const chunkText = chunk.text();
       fullText += chunkText;
       onChunk(fullText);
     }
-
     const response = await streamResult.response;
-    const inferenceSource = getInferenceSource(response);
-
     return {
       fullText,
-      inferenceSource,
+      inferenceSource: getInferenceSource(response),
     };
+  };
+
+  try {
+    return await runStream(effectiveMode);
   } catch (err: any) {
+    if (effectiveMode === 'PREFER_ON_DEVICE') {
+      try {
+        return await runStream('ONLY_IN_CLOUD');
+      } catch (cloudErr: any) {
+        const info = formatAIError(cloudErr);
+        throw new Error(`${info.userMessage} (${info.setupHint})`);
+      }
+    }
     const info = formatAIError(err);
     throw new Error(`${info.userMessage} (${info.setupHint})`);
   }

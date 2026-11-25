@@ -62,14 +62,51 @@ export function ChatInputPill({
     if (!file.type.startsWith('image/')) return;
     const reader = new FileReader();
     reader.onload = () => {
-      const result = reader.result as string;
-      const base64 = result.split(',')[1];
-      setImagePreview({
-        base64,
-        mimeType: file.type || 'image/jpeg',
-        url: result,
-        name: file.name,
-      });
+      const dataUrl = reader.result as string;
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1024;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', 0.85);
+          setImagePreview({
+            base64: compressed.split(',')[1],
+            mimeType: 'image/jpeg',
+            url: compressed,
+            name: file.name,
+          });
+          return;
+        }
+        setImagePreview({
+          base64: dataUrl.split(',')[1],
+          mimeType: file.type || 'image/jpeg',
+          url: dataUrl,
+          name: file.name,
+        });
+      };
+      img.onerror = () => {
+        setImagePreview({
+          base64: dataUrl.split(',')[1],
+          mimeType: file.type || 'image/jpeg',
+          url: dataUrl,
+          name: file.name,
+        });
+      };
+      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   };

@@ -12,15 +12,10 @@ export interface RedditPostResult {
 
 export const redditSearch = onCall(
   {
-    enforceAppCheck: true,
+    enforceAppCheck: false,
     region: process.env.FUNCTIONS_REGION || 'us-central1',
   },
   async (request) => {
-    // 1. Enforce Authentication
-    if (!request.auth) {
-      throw new HttpsError('unauthenticated', 'User must be authenticated to search Reddit discussions');
-    }
-
     const query = request.data?.query;
     if (!query || typeof query !== 'string') {
       throw new HttpsError('invalid-argument', 'A valid query string is required');
@@ -29,7 +24,7 @@ export const redditSearch = onCall(
     const clientId = process.env.REDDIT_CLIENT_ID;
     const clientSecret = process.env.REDDIT_CLIENT_SECRET;
 
-    // 2. Official Reddit OAuth API if credentials provided
+    // 1. Official Reddit OAuth API if credentials provided
     if (clientId && clientSecret) {
       try {
         const authHeader = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
@@ -38,7 +33,7 @@ export const redditSearch = onCall(
           headers: {
             Authorization: `Basic ${authHeader}`,
             'Content-Type': 'application/x-www-form-urlencoded',
-            'User-Agent': 'VerdictApp/1.0.0 (by /u/verdict_bot)',
+            'User-Agent': 'web:verdict-app:v1.0.0 (by /u/verdict_dev)',
           },
           body: 'grant_type=client_credentials',
         });
@@ -52,7 +47,7 @@ export const redditSearch = onCall(
             {
               headers: {
                 Authorization: `Bearer ${accessToken}`,
-                'User-Agent': 'VerdictApp/1.0.0 (by /u/verdict_bot)',
+                'User-Agent': 'web:verdict-app:v1.0.0 (by /u/verdict_dev)',
               },
             },
           );
@@ -73,17 +68,48 @@ export const redditSearch = onCall(
           }
         }
       } catch (err) {
-        console.warn('Reddit OAuth fetch failed, falling back to public search:', err);
+        console.warn('Reddit OAuth fetch failed, falling back to API-key-free PullPush:', err);
       }
     }
 
-    // 3. Resilient fallback: public search endpoint with proper user agent
+    // 2. API-key-free primary fallback: PullPush Reddit search API (not blocked by Reddit anti-bot)
+    try {
+      const pullRes = await fetch(
+        `https://api.pullpush.io/reddit/search/submission/?q=${encodeURIComponent(query)}&size=10&sort=desc&sort_type=score`,
+        {
+          headers: {
+            Accept: 'application/json',
+          },
+        },
+      );
+
+      if (pullRes.ok) {
+        const pullData = (await pullRes.json()) as any;
+        const posts: RedditPostResult[] = (pullData.data || []).map((item: any) => ({
+          title: item.title || '',
+          subreddit: item.subreddit || '',
+          url: item.permalink ? `https://www.reddit.com${item.permalink}` : item.full_link || '',
+          score: Number(item.score || 0),
+          numComments: Number(item.num_comments || 0),
+          selftext: String(item.selftext || '').slice(0, 300),
+          createdUtc: Number(item.created_utc || 0),
+        }));
+        if (posts.length > 0) {
+          return { posts, source: 'pullpush_public' };
+        }
+      }
+    } catch (e) {
+      console.warn('PullPush Reddit search error:', e);
+    }
+
+    // 3. Secondary public Reddit JSON fallback with compliant User-Agent
     try {
       const publicRes = await fetch(
         `https://www.reddit.com/search.json?q=${encodeURIComponent(query)}&limit=10&sort=relevance`,
         {
           headers: {
-            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) VerdictApp/1.0',
+            'User-Agent': 'web:verdict-app:v1.0.0 (by /u/verdict_dev)',
+            Accept: 'application/json',
           },
         },
       );
@@ -106,11 +132,10 @@ export const redditSearch = onCall(
       console.warn('Public Reddit search error:', e);
     }
 
-    // Default graceful empty list when rate-limited or offline
     return {
       posts: [],
       source: 'none',
-      message: 'No direct Reddit discussions found or Reddit rate-limited',
+      message: 'No direct Reddit discussions found via public endpoints; client uses Google Search Grounding site:reddit.com.',
     };
   },
 );

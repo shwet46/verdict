@@ -58,7 +58,8 @@ export function ChatPage() {
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const initialPromptProcessedRef = useRef(false);
+  const processedInitialKeysRef = useRef<Set<string>>(new Set());
+  const inFlightRef = useRef(false);
   const lastImageRef = useRef<{ base64: string; mimeType: string } | undefined>(undefined);
 
   const formatBadgeLabel = (source: 'ON_DEVICE' | 'IN_CLOUD', withSearch = false) => {
@@ -68,20 +69,43 @@ export function ChatPage() {
     return withSearch ? `${label} + Search Grounding` : label;
   };
 
-  // Load real messages from local storage (when signed out) or Firestore (when signed in)
+  // Load real messages from local storage + Firestore without ever wiping optimistic/in-flight messages
   useEffect(() => {
-    initialPromptProcessedRef.current = false;
+    if (!chatId) return;
 
-    if (!user && chatId) {
-      const localMsgs = getLocalChatMessages(chatId);
+    const localMsgs = getLocalChatMessages(chatId);
+    if (localMsgs.length > 0) {
       setMessages(localMsgs);
-      return;
+    } else if (!inFlightRef.current) {
+      setMessages([]);
     }
 
-    if (!user || !chatId) return;
+    if (!user) return;
 
-    const unsubscribe = subscribeChatMessages(user.uid, chatId, (msgs) => {
-      setMessages(msgs);
+    const unsubscribe = subscribeChatMessages(user.uid, chatId, (remoteMsgs) => {
+      if (remoteMsgs.length === 0) return;
+      const latestLocal = getLocalChatMessages(chatId);
+      setMessages((prev) => {
+        const byId = new Map<string, ChatMessage>();
+        for (const m of latestLocal) byId.set(m.id, m);
+        for (const m of prev) byId.set(m.id, m);
+        for (const m of remoteMsgs) {
+          for (const [existingId, existing] of byId.entries()) {
+            if (
+              existingId !== m.id &&
+              existing.role === m.role &&
+              existing.type === m.type &&
+              existing.content === m.content
+            ) {
+              byId.delete(existingId);
+            }
+          }
+          byId.set(m.id, m);
+        }
+        return Array.from(byId.values()).sort(
+          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+        );
+      });
     });
 
     return unsubscribe;
@@ -246,12 +270,13 @@ Click any product title or **View Real Product** link below to open the verified
     image?: { base64: string; mimeType: string },
     mode: RoutingPreference = 'auto',
   ) => {
-    if ((!text.trim() && !image) || loading) return;
+    if ((!text.trim() && !image) || inFlightRef.current) return;
 
     const effectiveText =
       text.trim() || 'Identify the product in this photo and find real matching products with reviews.';
     lastImageRef.current = image;
 
+    inFlightRef.current = true;
     setLoading(true);
     setStreamingText('');
     const controller = new AbortController();
@@ -323,6 +348,7 @@ Click any product title or **View Real Product** link below to open the verified
           });
         }
       } finally {
+        inFlightRef.current = false;
         setLoading(false);
         setStreamingText('');
         abortControllerRef.current = null;
@@ -386,6 +412,7 @@ Click any product title or **View Real Product** link below to open the verified
         });
       }
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
       setStreamingText('');
       setActiveStatusStep(null);
@@ -393,32 +420,36 @@ Click any product title or **View Real Product** link below to open the verified
     }
   };
 
-  // Auto-run initial prompt if passed via navigation state
+  // Auto-run initial prompt if passed via navigation state (StrictMode-safe)
   useEffect(() => {
     const initialPrompt = (location.state as any)?.initialPrompt;
     const initialImage = (location.state as any)?.initialImage;
-    if ((initialPrompt || initialImage) && !initialPromptProcessedRef.current) {
-      initialPromptProcessedRef.current = true;
-      handleSendMessage(
-        initialPrompt || '',
-        initialImage,
-        (location.state as any)?.initialMode || 'auto',
-      );
-    }
-  }, [location.state]);
+    if (!initialPrompt && !initialImage) return;
+
+    const dedupeKey = `${chatId || 'new'}::${initialPrompt || ''}::${Boolean(initialImage)}`;
+    if (processedInitialKeysRef.current.has(dedupeKey)) return;
+    processedInitialKeysRef.current.add(dedupeKey);
+
+    handleSendMessage(
+      initialPrompt || '',
+      initialImage,
+      (location.state as any)?.initialMode || 'auto',
+    );
+  }, [chatId, location.state]);
 
   const handleStop = () => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
+    inFlightRef.current = false;
     setLoading(false);
     setActiveStatusStep(null);
   };
 
   const handleUpdateRequirements = async (updatedReqs: Requirement[]) => {
     if (user && chatId) {
-      await updateChat(user.uid, chatId, { requirements: updatedReqs });
+      updateChat(user.uid, chatId, { requirements: updatedReqs }).catch(() => {});
     }
 
     const lastReqMsg = [...messages].reverse().find((m) => m.type === 'requirements');
@@ -426,9 +457,14 @@ Click any product title or **View Real Product** link below to open the verified
       (lastReqMsg?.payload?.productDescription as string) ||
       productDesc ||
       'Product Verification';
+    inFlightRef.current = true;
     setLoading(true);
-    await runFullVerification(desc, updatedReqs, routingPref, lastImageRef.current);
-    setLoading(false);
+    try {
+      await runFullVerification(desc, updatedReqs, routingPref, lastImageRef.current);
+    } finally {
+      inFlightRef.current = false;
+      setLoading(false);
+    }
   };
 
   const handleAddRequirement = async (req: Requirement) => {
@@ -522,7 +558,7 @@ Click any product title or **View Real Product** link below to open the verified
 
       <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8">
         <div className="mx-auto w-full max-w-3xl space-y-6 pb-10 sm:space-y-8">
-          {messages.length === 0 ? (
+          {messages.length === 0 && !loading && activeStatusStep === null ? (
             <div className="text-center py-20 sm:py-28 space-y-3.5">
               <div className="w-14 h-14 rounded-2xl bg-[#1E1F20] border border-[#282A2C] flex items-center justify-center text-[#8AB4F8] mx-auto shadow-sm">
                 <MdChatBubbleOutline size={26} />

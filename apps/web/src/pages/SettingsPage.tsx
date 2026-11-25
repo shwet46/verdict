@@ -310,7 +310,7 @@ export function SettingsPage() {
                   label: 'Cloud Only',
                   icon: MdCloudQueue,
                   color: 'text-[#9B72CB]',
-                  desc: 'Runs on Gemini 2.5 Flash in Google Cloud.',
+                  desc: 'Runs on Gemini 3.8 Flash in Google Cloud.',
                 },
               ].map((mode) => {
                 const active = routingPref === mode.id;

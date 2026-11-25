@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   extractUrlAndSellerInfo,
   isVerifiedRealUrl,
+  isNonProductPage,
   isConversationalQuery,
   extractConstraintsFromText,
   evaluateListingsDeterministic,
@@ -30,8 +31,36 @@ describe('Verdict Real-Link & Constraint Verification Pipeline', () => {
       expect(info?.inferredTitle.toLowerCase()).toContain('gold huggie');
     });
 
+    it('extracts seller and domain from Savana and tech store URLs', () => {
+      const savana = extractUrlAndSellerInfo('https://www.savana.com/details/metal-detail-shoulder-bag-2238872');
+      expect(savana?.seller).toBe('Savana');
+      expect(savana?.sellerDomain).toBe('savana.com');
+
+      const croma = extractUrlAndSellerInfo('https://www.croma.com/sony-wh-1000xm5-bluetooth-headphone-with-mic-auto-noise-cancellation-optimizer-over-ear-black-/p/262565');
+      expect(croma?.seller).toBe('Croma');
+    });
+
     it('returns null when no URL is present', () => {
       expect(extractUrlAndSellerInfo('Looking for solid gold hoops under $100')).toBeNull();
+    });
+  });
+
+  describe('isNonProductPage', () => {
+    it('rejects blogs, forums, price trackers, homepages, and category pages', () => {
+      expect(isNonProductPage('https://www.reddit.com/r/mkindia/comments/123/keychron')).toBe(true);
+      expect(isNonProductPage('https://www.savana.com/')).toBe(true);
+      expect(isNonProductPage('https://www.myntra.com/running-shoes')).toBe(true);
+      expect(isNonProductPage('https://www.nykaa.com/best-niacinamide-products/c/20692')).toBe(true);
+      expect(isNonProductPage('https://www.croma.com/unboxed/sony-wh-1000xm5-price-cut')).toBe(true);
+      expect(isNonProductPage('https://pricehistory.app/p/sony-wh1000xm5')).toBe(true);
+    });
+
+    it('accepts real individual product detail URLs across Savana, Amazon, Myntra, Nykaa, and tech stores', () => {
+      expect(isNonProductPage('https://www.savana.com/details/metal-detail-shoulder-bag-2238872')).toBe(false);
+      expect(isNonProductPage('https://www.amazon.in/dp/B09XS7JWHH')).toBe(false);
+      expect(isNonProductPage('https://www.myntra.com/earrings/palmonas/palmonas-18k-gold-plated-contemporary-stainless-steelhoop-earrings/23979928/buy')).toBe(false);
+      expect(isNonProductPage('https://www.nykaa.com/minimalist-multi-vitamin-spf-50-pa-sunscreen-for-complete-sun-protection/p/2812174')).toBe(false);
+      expect(isNonProductPage('https://meckeys.com/shop/keyboard/75-keyboard/epomaker-x-aula-f75/')).toBe(false);
     });
   });
 
