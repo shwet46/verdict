@@ -339,12 +339,10 @@ export function LandingPage() {
 
           <div className="flex items-center gap-2.5 sm:gap-3">
             <a
-              href="https://github.com/shweta-behera/verdict/releases"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#demo"
               className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#1E1F20] hover:bg-[#282A2C] text-[#C4C7C5] hover:text-white border border-[#444746]/30 transition-all"
             >
-              <RandomLetterSwap label="Add to Chrome" />
+              <RandomLetterSwap label="Try Live Demo" />
             </a>
 
             <button
@@ -412,13 +410,11 @@ export function LandingPage() {
             </button>
 
             <a
-              href="https://github.com/shweta-behera/verdict/releases"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="#demo"
               className="flex items-center gap-2 px-5 py-3 rounded-full text-xs sm:text-sm font-semibold bg-[#1E1F20] text-[#E3E3E3] hover:bg-[#282A2C] border border-[#444746]/40 transition-all hover:scale-[1.02]"
             >
-              <span>Add to Chrome (MV3)</span>
-              <MdLaunch size={14} className="text-[#8E918F]" />
+              <span>Explore Live Demo</span>
+              <MdArrowForward size={14} className="text-[#8E918F]" />
             </a>
           </div>
 

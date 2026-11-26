@@ -7,7 +7,7 @@
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC.svg)](https://tailwindcss.com/)
 
 > **Don't just shop. Get the verdict.**  
-> Verdict is a full-stack, AI-powered shopping verification assistant (Web App + Manifest V3 Chrome Extension) that helps shoppers verify whether a product is genuinely worth buying before spending money. By combining on-device privacy (Gemini Nano) with real-time cloud search grounding (Gemini 3.8 Flash), Verdict audits real specifications, aggregates community sentiment, detects recurring product defects, and renders authoritative **Buy**, **Maybe**, or **Skip** verdicts.
+> Verdict is a full-stack, AI-powered shopping verification web application that helps shoppers verify whether a product is genuinely worth buying before spending money. By combining on-device privacy (Gemini Nano) with real-time cloud search grounding (Gemini 3.8 Flash), Verdict audits real specifications, aggregates community sentiment, detects recurring product defects, and renders authoritative **Buy**, **Maybe**, or **Skip** verdicts.
 
 ---
 
@@ -21,7 +21,6 @@
 - **Custom Markdown & Streaming UX**: Custom high-performance markdown engine (`MarkdownContent`) rendering headings, code blocks, lists, blockquotes, and external retailer links cleanly without raw formatting artifacts during streaming.
 - **Real-Time Trending Showcase**: Discover verified, high-sentiment trending products curated and aggregated by scheduled Cloud Functions with live price tracking.
 - **Shopping Boards & Board Q&A**: Save verdicts to customizable boards, ask natural-language questions across saved items (`runBoardQA`), and track price drops over time.
-- **Chrome Extension Side Panel (MV3)**: Right-click any product image or page while browsing to audit listings instantly in Chrome's side panel using on-device Gemini Nano.
 - **Resilient Offline & Sync Engine**: Deduplicates and reconciles optimistic local storage chats with Cloud Firestore real-time streams seamlessly without UI flicker or duplicate cards.
 
 ---
@@ -31,8 +30,7 @@
 ```mermaid
 graph TD
     subgraph Clients["User Surfaces"]
-      Web["apps/web (React 19 + Vite + Tailwind v4 + Framer Motion)"]
-      Ext["apps/extension (MV3 Chrome Extension Side Panel)"]
+      Web["Web App (React 19 + Vite + Tailwind v4 + Lenis + Framer Motion)"]
     end
 
     subgraph Core["Shared Core (@verdict/core & @verdict/ui)"]
@@ -59,16 +57,13 @@ graph TD
     end
 
     Web --> Router
-    Ext --> Router
     Router --> Client
     Client --> Nano
     Client --> Flash
     Flash --> Search
     Web --> Markdown
     Web --> Cards
-    Ext --> Cards
     Web --> Store
-    Ext --> Store
     Store --> Firestore
     Store --> Auth
     Store --> AppCheck
@@ -78,14 +73,14 @@ graph TD
 
 ---
 
-## Monorepo Structure
+## Project Structure
 
 ```text
 verdict/
-├── apps/
-│   ├── web/                     # Full-stack React 19 web application (Vite, Tailwind v4, Lenis)
-│   │   └── src/pages/           # Landing, Chat, New Chat, Boards, Trending, Settings
-│   └── extension/               # Chrome Extension Manifest V3 (Side Panel, Content Scripts, Alarms)
+├── src/                         # Full-stack React 19 web application (Vite, Tailwind v4, Lenis)
+│   ├── pages/                   # Landing, Chat, New Chat, Boards, Trending, Settings
+│   ├── contexts/                # Auth and Application State
+│   └── components/fancy/        # Fluid animations and motion primitives
 ├── packages/
 │   ├── core/                    # Shared core business logic
 │   │   ├── src/ai/              # Firebase AI client, hybrid routing, and task pipelines
@@ -95,7 +90,9 @@ verdict/
 │       └── src/ui.test.ts       # Comprehensive unit test suite
 ├── functions/                   # Cloud Functions v2 (TypeScript)
 │   └── src/                     # aggregateTrending, redditSearch, watchlist notifications
-└── firebase.json                # Firebase Hosting, Firestore, Rules, and Functions configuration
+├── public/                      # Static web assets
+├── firebase.json                # Firebase Hosting (dist/), Firestore, Rules, and Functions
+└── vite.config.mjs              # Root Vite configuration with workspace package aliases
 ```
 
 ---
@@ -121,10 +118,8 @@ Every AI call in Verdict imports from `firebase/ai` (`getAI`, `getGenerativeMode
    - `streamGeneralAssistantResponse`: Streaming conversational shopping assistant with abort support.
 4. **`packages/core/src/firebase/boardService.ts`**:
    - `runBoardQA`: Comparative Q&A on saved items (`PREFER_ON_DEVICE` for boards $\le$ 10 items, `ONLY_IN_CLOUD` for larger boards).
-5. **`apps/web/src/pages/ChatPage.tsx`**:
+5. **`src/pages/ChatPage.tsx`**:
    - Live streaming conversation featuring the `Gemini Nano (on-device)` or `Gemini 3.8 Flash + Search Grounding` inference badge, deduplicated real-time message sync, and in-flight request guards.
-6. **`apps/extension/src/sidepanel.tsx`**:
-   - Compact side panel executing on-device Gemini Nano directly inside Chrome with context menus and active tab reader.
 
 ---
 
@@ -143,20 +138,6 @@ To enable on-device Gemini Nano execution in Google Chrome:
 
 ---
 
-## Chrome Extension Permissions Justification (MV3)
-
-| Permission | Justification |
-|---|---|
-| `sidePanel` | Renders the compact Gemini-style chat panel beside any active tab without intrusive popup closures. |
-| `contextMenus` | Enables right-clicking any product photo to invoke **"Find with Verdict"** directly in the side panel. |
-| `activeTab` | Extracts product title, price, JSON-LD, specs, and visible reviews on the current store tab when the user clicks **"Check this product"**. |
-| `storage` | Synchronizes active page product context, pending image searches, and price drop counters. |
-| `identity` | Uses `chrome.identity.launchWebAuthFlow` with Google OAuth to share the exact same Firebase UID between the web app and extension. |
-| `scripting` | Executes the content script product reader on user-activated shopping tabs. |
-| `alarms` | Drives the background alarm that checks user watchlist items for price drops. |
-
----
-
 ## Local Setup & Development
 
 ### Prerequisites
@@ -172,7 +153,7 @@ pnpm install
 ```
 
 ### 2. Environment Variables
-Copy `.env.example` to `.env` in the root and in `apps/web`:
+Copy `.env.example` to `.env`:
 ```bash
 cp .env.example .env
 ```
@@ -186,27 +167,21 @@ Populate your Firebase Project configuration:
 - `VITE_FIREBASE_APP_ID`
 - `VITE_APPCHECK_DEBUG_TOKEN` (for local development App Check bypass)
 
-### 3. Run Development Servers
+### 3. Run Development Server
 ```bash
 # Web application (Landing page + Web app at http://localhost:5173)
+pnpm dev
+# or
 pnpm dev:web
-
-# Chrome extension development build (dist written to apps/extension/dist)
-pnpm dev:ext
 ```
 
-### 4. Load the Chrome Extension
-1. Open Chrome and navigate to `chrome://extensions/`.
-2. Enable **Developer mode** (top right toggle).
-3. Click **Load unpacked** and select `verdict/apps/extension/dist`.
-
-### 5. Typecheck & Tests
+### 4. Typecheck & Tests
 ```bash
-# Typecheck all workspaces (apps/web, apps/extension, packages/core, packages/ui, functions)
+# Typecheck all workspaces (root web, packages/core, packages/ui, functions)
 pnpm typecheck
 
 # Run unit tests
-pnpm --filter @verdict/ui test
+pnpm test
 ```
 
 ---

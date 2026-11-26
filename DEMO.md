@@ -63,18 +63,14 @@
 
 ---
 
-### [2:10 – 2:40] Chrome Extension (MV3 Capture Arm)
-- **Visual:** Switch to an active Amazon store tab with a pair of cheap hoop earrings claiming "surgical steel".
+### [2:10 – 2:40] Interactive Multi-Product Comparison & Deep Audit
+- **Visual:** In the chat or board view, open the **Side-by-Side Product Comparison Modal** with 3 competing products.
 - **Action:**
-  1. Notice the subtle floating **"Check with Verdict"** badge in the corner.
-  2. Click it -> Chrome Side Panel slides out smoothly.
-  3. The side panel automatically extracts the page title, price, JSON-LD specs, and reviews.
-  4. Side panel displays a **Warning: Maybe / Skip** verdict:
-     *"Seller claims 316L steel in title, but specification table lists zinc alloy base with copper plating. High risk of allergic reaction."*
+  1. Compare specs side-by-side: metallurgy, price, verified shipping, and trust scores.
+  2. Click on a specific claim row to show real-time verification evidence and lab standard assays.
+  3. Toggle between INR (`₹`) and USD (`$`) currency views seamlessly.
 - **Narrator:**  
-  *"On any store page, the MV3 Chrome extension side panel catches misleading claims before you check out."*
-- **Action:**
-  - Right-click an earring image on the page -> **"Find with Verdict"** -> side panel launches visual discovery immediately.
+  *"Instead of juggling ten browser tabs, Verdict synthesizes verified listings side-by-side with direct claim-by-claim audits, transparent total landing costs, and verified retailer links."*
 
 ---
 

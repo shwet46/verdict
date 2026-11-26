@@ -18,7 +18,6 @@ import { BoardDetailPage } from './BoardDetailPage';
 import { HistoryPage } from './HistoryPage';
 import { TrendingPage } from './TrendingPage';
 import { SettingsPage } from './SettingsPage';
-import { ChromeExtensionPage } from './ChromeExtensionPage';
 import { TestSuitePage } from './TestSuitePage';
 
 export function AppShell() {
@@ -138,7 +137,6 @@ export function AppShell() {
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/trending" element={<TrendingPage />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/extension" element={<ChromeExtensionPage />} />
           <Route path="/test-suite" element={<TestSuitePage />} />
         </Routes>
       </main>

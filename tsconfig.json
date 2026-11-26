@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": ".",
+    "types": ["vite/client"],
+    "baseUrl": ".",
+    "paths": {
+      "@verdict/core": ["./packages/core/src"],
+      "@verdict/ui": ["./packages/ui/src"],
+      "@verdict/ui/*": ["./packages/ui/*"]
+    }
+  },
+  "include": ["src", "vite-env.d.ts", "vite.config.mjs"]
+}
