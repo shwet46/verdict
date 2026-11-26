@@ -1,15 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
-import { BoardCard } from '@verdict/ui';
+import { BoardCard, ConfirmModal, PromptModal } from '@verdict/ui';
 import {
   subscribeUserBoards,
   createBoard,
   deleteBoard,
   updateBoard,
+  getLocalBoards,
+  createLocalBoard,
+  deleteLocalBoard,
+  saveLocalBoard,
   type Board,
 } from '@verdict/core';
-import { MdAdd, MdDashboard, MdClose } from 'react-icons/md';
+import { MdAdd, MdDashboard } from 'react-icons/md';
 
 export function BoardsPage() {
   const { user } = useAuth();
@@ -17,12 +21,17 @@ export function BoardsPage() {
 
   const [boards, setBoards] = useState<Board[]>([]);
   const [isCreating, setIsCreating] = useState(false);
-  const [newBoardName, setNewBoardName] = useState('');
+  const [renamingBoard, setRenamingBoard] = useState<Board | null>(null);
+  const [deletingBoardId, setDeletingBoardId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) {
-      setBoards([]);
-      return;
+      setBoards(getLocalBoards());
+      const handleBoardsUpdate = () => setBoards(getLocalBoards());
+      window.addEventListener('verdict_boards_updated', handleBoardsUpdate);
+      return () => {
+        window.removeEventListener('verdict_boards_updated', handleBoardsUpdate);
+      };
     }
     const unsubscribe = subscribeUserBoards(user.uid, (bList) => {
       setBoards(bList);
@@ -30,55 +39,57 @@ export function BoardsPage() {
     return unsubscribe;
   }, [user]);
 
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newBoardName.trim()) return;
+  const handleConfirmCreate = async (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
 
     if (!user) {
-      const newB: Board = {
-        id: `board-${Date.now()}`,
-        name: newBoardName.trim(),
-        coverUrls: [
-          'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=500&auto=format&fit=crop&q=80',
-        ],
-        itemCount: 0,
-        createdAt: new Date(),
-      };
-      setBoards((prev) => [newB, ...prev]);
-      setNewBoardName('');
+      createLocalBoard(trimmed);
+      setBoards(getLocalBoards());
       setIsCreating(false);
       return;
     }
 
-    await createBoard(user.uid, newBoardName.trim());
-    setNewBoardName('');
+    await createBoard(user.uid, trimmed);
     setIsCreating(false);
   };
 
-  const handleDelete = async (e: React.MouseEvent, boardId: string) => {
+  const handleDeleteClick = (e: React.MouseEvent, boardId: string) => {
     e.stopPropagation();
-    if (!window.confirm('Delete this board and its saved items?')) return;
-    if (!user) {
-      setBoards((prev) => prev.filter((b) => b.id !== boardId));
-      return;
-    }
-    await deleteBoard(user.uid, boardId);
+    setDeletingBoardId(boardId);
   };
 
-  const handleRename = async (e: React.MouseEvent, board: Board) => {
-    e.stopPropagation();
-    const newName = window.prompt('Enter new board name:', board.name);
-    if (!newName || !newName.trim()) return;
+  const handleConfirmDelete = async () => {
+    if (!deletingBoardId) return;
+    const targetId = deletingBoardId;
+    setDeletingBoardId(null);
 
     if (!user) {
-      setBoards((prev) =>
-        prev.map((b) =>
-          b.id === board.id ? { ...b, name: newName.trim() } : b,
-        ),
-      );
+      deleteLocalBoard(targetId);
+      setBoards(getLocalBoards());
       return;
     }
-    await updateBoard(user.uid, board.id, newName.trim());
+    await deleteBoard(user.uid, targetId);
+  };
+
+  const handleRenameClick = (e: React.MouseEvent, board: Board) => {
+    e.stopPropagation();
+    setRenamingBoard(board);
+  };
+
+  const handleConfirmRename = async (newName: string) => {
+    if (!renamingBoard) return;
+    const target = renamingBoard;
+    setRenamingBoard(null);
+    const trimmed = newName.trim();
+    if (!trimmed || trimmed === target.name) return;
+
+    if (!user) {
+      saveLocalBoard({ ...target, name: trimmed });
+      setBoards(getLocalBoards());
+      return;
+    }
+    await updateBoard(user.uid, target.id, trimmed);
   };
 
   return (
@@ -118,53 +129,38 @@ export function BoardsPage() {
           </div>
 
           {/* Create Board Modal */}
-          {isCreating && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-              <form
-                onSubmit={handleCreate}
-                className="w-full max-w-sm p-6 rounded-3xl border border-[#282A2C] bg-[#1E1F20] shadow-2xl space-y-4"
-              >
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-semibold text-[#E3E3E3]">
-                    Create New Board
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setIsCreating(false)}
-                    className="p-1 rounded-full text-[#8E918F] hover:text-[#E3E3E3]"
-                  >
-                    <MdClose size={18} />
-                  </button>
-                </div>
+          <PromptModal
+            isOpen={isCreating}
+            title="Create New Board"
+            description="Create a collection to save, organize, and compare verified products."
+            placeholder="Board name (e.g. Ergonomic Chairs)"
+            confirmLabel="Create"
+            onConfirm={handleConfirmCreate}
+            onClose={() => setIsCreating(false)}
+          />
 
-                <input
-                  type="text"
-                  placeholder="Board name (e.g. Ergonomic Chairs)"
-                  value={newBoardName}
-                  onChange={(e) => setNewBoardName(e.target.value)}
-                  autoFocus
-                  className="w-full px-4 py-2.5 rounded-2xl bg-[#131314] border border-[#282A2C] text-sm text-[#E3E3E3] placeholder-[#8E918F] outline-none focus:border-[#4285F4]"
-                />
+          {/* Rename Board Modal */}
+          <PromptModal
+            isOpen={Boolean(renamingBoard)}
+            title="Rename Board"
+            description="Enter a new title for this board collection."
+            initialValue={renamingBoard?.name || ''}
+            placeholder="Board name..."
+            confirmLabel="Save"
+            onConfirm={handleConfirmRename}
+            onClose={() => setRenamingBoard(null)}
+          />
 
-                <div className="flex justify-end gap-2 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsCreating(false)}
-                    className="px-4 py-2 rounded-full text-xs font-medium text-[#C4C7C5] hover:text-white hover:bg-[#282A2C] transition-colors"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={!newBoardName.trim()}
-                    className="px-5 py-2 rounded-full text-xs font-medium bg-[#4285F4] hover:bg-[#4285F4]/90 text-white transition-opacity disabled:opacity-40"
-                  >
-                    Create
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
+          {/* Delete Confirmation Modal */}
+          <ConfirmModal
+            isOpen={Boolean(deletingBoardId)}
+            title="Delete Board"
+            description="Are you sure you want to delete this board and its saved items? This action cannot be undone."
+            confirmLabel="Delete Board"
+            isDestructive={true}
+            onConfirm={handleConfirmDelete}
+            onClose={() => setDeletingBoardId(null)}
+          />
 
           {/* Boards Grid */}
           {boards.length === 0 ? (
@@ -190,8 +186,8 @@ export function BoardsPage() {
                   key={b.id}
                   board={b}
                   onClick={() => navigate(`/app/boards/${b.id}`)}
-                  onDelete={(e) => handleDelete(e, b.id)}
-                  onRename={(e) => handleRename(e, b)}
+                  onDelete={(e) => handleDeleteClick(e, b.id)}
+                  onRename={(e) => handleRenameClick(e, b)}
                 />
               ))}
             </div>

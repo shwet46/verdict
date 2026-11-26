@@ -15,8 +15,11 @@ import {
   boardsCollection,
   boardDoc,
   boardItemsCollection,
+  chatsCollection,
+  messagesCollection,
   getFirestoreDb,
 } from './firestore';
+import { getLocalChats, getLocalChatMessages, safeParseDate } from './chatService';
 import { createModel, getInferenceSource } from '../ai/client';
 import { resolveInferenceMode } from '../ai/routing';
 import type {
@@ -79,7 +82,7 @@ export function subscribeUserBoards(
           name: d.name || 'Untitled Board',
           coverUrls: d.coverUrls || [],
           itemCount: d.itemCount || 0,
-          createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : new Date(),
+          createdAt: safeParseDate(d.createdAt),
         };
       });
       callback(boards);
@@ -112,8 +115,8 @@ export function subscribeBoardItems(
           currency: d.currency || 'USD',
           verdict: d.verdict,
           requirements: d.requirements || [],
-          savedAt: d.savedAt instanceof Timestamp ? d.savedAt.toDate() : new Date(),
-          checkedAt: d.checkedAt instanceof Timestamp ? d.checkedAt.toDate() : new Date(),
+          savedAt: safeParseDate(d.savedAt),
+          checkedAt: safeParseDate(d.checkedAt),
         };
       });
       callback(items);
@@ -229,4 +232,237 @@ User Question: ${question}`;
     answer: response.text(),
     inferenceSource,
   };
+}
+
+export interface ChatVerdictItem {
+  verdict: ProductVerdict;
+  chatId: string;
+  chatTitle: string;
+}
+
+const LOCAL_BOARDS_KEY = 'verdict_local_boards';
+const LOCAL_BOARD_ITEMS_KEY_PREFIX = 'verdict_local_board_items_';
+
+export function getLocalBoards(): Board[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(LOCAL_BOARDS_KEY);
+    if (!raw) {
+      const defaultBoards: Board[] = [
+        {
+          id: 'board-default-wishlist',
+          name: 'Wishlist',
+          coverUrls: [],
+          itemCount: 0,
+          createdAt: new Date(),
+        },
+      ];
+      localStorage.setItem(LOCAL_BOARDS_KEY, JSON.stringify(defaultBoards));
+      return defaultBoards;
+    }
+    const parsed = JSON.parse(raw);
+    return parsed.map((b: any) => ({
+      ...b,
+      createdAt: safeParseDate(b.createdAt),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalBoard(board: Board): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const boards = getLocalBoards();
+    const filtered = boards.filter((b) => b.id !== board.id);
+    const updated = [board, ...filtered];
+    localStorage.setItem(LOCAL_BOARDS_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('verdict_boards_updated'));
+  } catch (err) {
+    console.warn('saveLocalBoard error:', err);
+  }
+}
+
+export function createLocalBoard(name: string): string {
+  const newId = `board-${Date.now()}`;
+  const newBoard: Board = {
+    id: newId,
+    name: name.trim() || 'Untitled Board',
+    coverUrls: [],
+    itemCount: 0,
+    createdAt: new Date(),
+  };
+  saveLocalBoard(newBoard);
+  return newId;
+}
+
+export function deleteLocalBoard(boardId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const boards = getLocalBoards().filter((b) => b.id !== boardId);
+    localStorage.setItem(LOCAL_BOARDS_KEY, JSON.stringify(boards));
+    localStorage.removeItem(`${LOCAL_BOARD_ITEMS_KEY_PREFIX}${boardId}`);
+    window.dispatchEvent(new CustomEvent('verdict_boards_updated'));
+  } catch (err) {
+    console.warn('deleteLocalBoard error:', err);
+  }
+}
+
+export function getLocalBoardItems(boardId: string): BoardItem[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(`${LOCAL_BOARD_ITEMS_KEY_PREFIX}${boardId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return parsed.map((item: any) => ({
+      ...item,
+      savedAt: safeParseDate(item.savedAt),
+      checkedAt: safeParseDate(item.checkedAt),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export function saveItemToLocalBoard(
+  boardId: string,
+  verdict: ProductVerdict,
+  requirements: Requirement[] = [],
+): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const existingItems = getLocalBoardItems(boardId);
+    const alreadyExists = existingItems.find((i) => i.url === verdict.listing.url);
+    if (alreadyExists) return alreadyExists.id;
+
+    const itemId = `item-${Date.now()}`;
+    const newItem: BoardItem = {
+      id: itemId,
+      url: verdict.listing.url,
+      title: verdict.listing.title,
+      imageUrl: verdict.listing.imageUrl,
+      seller: verdict.listing.seller,
+      price: verdict.listing.price,
+      currency: verdict.listing.currency || 'USD',
+      verdict,
+      requirements,
+      savedAt: new Date(),
+      checkedAt: new Date(),
+    };
+
+    const updatedItems = [newItem, ...existingItems];
+    localStorage.setItem(
+      `${LOCAL_BOARD_ITEMS_KEY_PREFIX}${boardId}`,
+      JSON.stringify(updatedItems),
+    );
+
+    const boards = getLocalBoards();
+    const board = boards.find((b) => b.id === boardId);
+    if (board) {
+      if (
+        verdict.listing.imageUrl &&
+        !board.coverUrls.includes(verdict.listing.imageUrl) &&
+        board.coverUrls.length < 4
+      ) {
+        board.coverUrls.push(verdict.listing.imageUrl);
+      }
+      board.itemCount = updatedItems.length;
+      saveLocalBoard(board);
+    }
+
+    window.dispatchEvent(new CustomEvent('verdict_boards_updated'));
+    return itemId;
+  } catch (err) {
+    console.warn('saveItemToLocalBoard error:', err);
+    return '';
+  }
+}
+
+export function removeLocalBoardItem(boardId: string, itemId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const items = getLocalBoardItems(boardId).filter((i) => i.id !== itemId);
+    localStorage.setItem(
+      `${LOCAL_BOARD_ITEMS_KEY_PREFIX}${boardId}`,
+      JSON.stringify(items),
+    );
+
+    const boards = getLocalBoards();
+    const board = boards.find((b) => b.id === boardId);
+    if (board) {
+      board.itemCount = items.length;
+      saveLocalBoard(board);
+    }
+    window.dispatchEvent(new CustomEvent('verdict_boards_updated'));
+  } catch (err) {
+    console.warn('removeLocalBoardItem error:', err);
+  }
+}
+
+export async function getChatVerdicts(uid?: string): Promise<ChatVerdictItem[]> {
+  const results: ChatVerdictItem[] = [];
+  const seenUrls = new Set<string>();
+
+  // 1. Read local chats
+  const localChats = getLocalChats();
+  for (const chat of localChats) {
+    const msgs = getLocalChatMessages(chat.id);
+    for (const msg of msgs) {
+      if (msg.payload?.groupedVerdicts) {
+        for (const items of Object.values(msg.payload.groupedVerdicts)) {
+          if (Array.isArray(items)) {
+            for (const v of items) {
+              if (v?.listing?.url && !seenUrls.has(v.listing.url)) {
+                seenUrls.add(v.listing.url);
+                results.push({
+                  verdict: v,
+                  chatId: chat.id,
+                  chatTitle: chat.title,
+                });
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Read Firestore chats if user is signed in
+  if (uid) {
+    try {
+      const chatsSnap = await getDocs(
+        query(chatsCollection(uid), orderBy('updatedAt', 'desc'), limit(25)),
+      );
+      for (const cDoc of chatsSnap.docs) {
+        const chatData = cDoc.data();
+        const chatTitle = chatData.title || 'Untitled Verification';
+        const msgsSnap = await getDocs(
+          query(messagesCollection(uid, cDoc.id), orderBy('createdAt', 'desc'), limit(15)),
+        );
+        for (const mDoc of msgsSnap.docs) {
+          const mData = mDoc.data();
+          if (mData.payload?.groupedVerdicts) {
+            for (const items of Object.values(mData.payload.groupedVerdicts)) {
+              if (Array.isArray(items)) {
+                for (const v of items as ProductVerdict[]) {
+                  if (v?.listing?.url && !seenUrls.has(v.listing.url)) {
+                    seenUrls.add(v.listing.url);
+                    results.push({
+                      verdict: v,
+                      chatId: cDoc.id,
+                      chatTitle,
+                    });
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch (err) {
+      console.warn('getChatVerdicts error:', err);
+    }
+  }
+
+  return results;
 }

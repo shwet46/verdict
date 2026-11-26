@@ -9,10 +9,14 @@ import {
   MdScience,
   MdTune,
   MdDelete,
+  MdEdit,
+  MdCheck,
+  MdClose,
   MdLogout,
   MdChatBubbleOutline,
 } from 'react-icons/md';
 import { VerdictLogo } from './VerdictLogo';
+import { ConfirmModal } from './ConfirmModal';
 import type { Chat } from '@verdict/core';
 
 interface ChatSidebarProps {
@@ -21,6 +25,7 @@ interface ChatSidebarProps {
   onSelectChat: (chatId: string) => void;
   onNewChat: () => void;
   onDeleteChat?: (chatId: string) => void;
+  onRenameChat?: (chatId: string, newTitle: string) => Promise<void> | void;
   onNavigate: (route: string) => void;
   currentRoute?: string;
   user?: {
@@ -39,6 +44,7 @@ export function ChatSidebar({
   onSelectChat,
   onNewChat,
   onDeleteChat,
+  onRenameChat,
   onNavigate,
   currentRoute = '/app',
   user,
@@ -49,7 +55,53 @@ export function ChatSidebar({
   const [collapsed, setCollapsed] = useState(false);
   const [width, setWidth] = useState(260);
   const [resizing, setResizing] = useState(false);
+  const [editingChatId, setEditingChatId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [deletingChat, setDeletingChat] = useState<Chat | null>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (editingChatId && renameInputRef.current) {
+      renameInputRef.current.focus();
+      renameInputRef.current.select();
+    }
+  }, [editingChatId]);
+
+  const handleStartRename = (e: React.MouseEvent, chat: Chat) => {
+    e.stopPropagation();
+    setEditingChatId(chat.id);
+    setEditTitle(chat.title);
+  };
+
+  const handleCancelRename = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setEditingChatId(null);
+    setEditTitle('');
+  };
+
+  const handleSaveRename = async (e: React.MouseEvent | React.FormEvent, chatId: string) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const trimmed = editTitle.trim();
+    if (!trimmed) {
+      handleCancelRename();
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      if (onRenameChat) {
+        await onRenameChat(chatId, trimmed);
+      }
+      setEditingChatId(null);
+    } catch (err) {
+      console.error('Failed to rename chat:', err);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (!resizing) return;
@@ -184,6 +236,59 @@ export function ChatSidebar({
                 <div className="space-y-0.5 max-h-[340px] overflow-y-auto pr-1">
                   {chats.map((chat) => {
                     const isActive = chat.id === activeChatId;
+                    const isEditing = chat.id === editingChatId;
+
+                    if (isEditing) {
+                      return (
+                        <div
+                          key={chat.id}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1E1F20] border border-[#3C4043] w-full text-xs shadow-sm"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <MdChatBubbleOutline size={13} className="shrink-0 text-[#8AB4F8]" />
+                          <form
+                            onSubmit={(e) => handleSaveRename(e, chat.id)}
+                            className="flex items-center gap-1 min-w-0 flex-1"
+                          >
+                            <input
+                              ref={renameInputRef}
+                              type="text"
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.stopPropagation();
+                                  handleCancelRename();
+                                }
+                              }}
+                              disabled={isSaving}
+                              className="w-full bg-transparent text-xs text-[#E3E3E3] outline-none font-medium px-1 py-0.5 border-b border-[#8AB4F8] placeholder-[#8E918F]"
+                              placeholder="Chat title..."
+                            />
+                            <button
+                              type="submit"
+                              disabled={isSaving || !editTitle.trim()}
+                              className="p-1 rounded text-[#8AB4F8] hover:text-white cursor-pointer disabled:opacity-50"
+                              title="Save title"
+                              aria-label="Save title"
+                            >
+                              <MdCheck size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelRename}
+                              disabled={isSaving}
+                              className="p-1 rounded text-[#8E918F] hover:text-[#E3E3E3] cursor-pointer"
+                              title="Cancel"
+                              aria-label="Cancel editing"
+                            >
+                              <MdClose size={13} />
+                            </button>
+                          </form>
+                        </div>
+                      );
+                    }
+
                     return (
                       <div
                         key={chat.id}
@@ -204,25 +309,39 @@ export function ChatSidebar({
                                 : 'text-[#8E918F] group-hover:text-[#C4C7C5]'
                             }`}
                           />
-                          <span className="truncate max-w-[170px] leading-snug">
+                          <span className="truncate max-w-[145px] leading-snug">
                             {chat.title}
                           </span>
                         </div>
 
-                        {onDeleteChat && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDeleteChat(chat.id);
-                            }}
-                            className="opacity-0 group-hover:opacity-100 p-1 rounded text-[#8E918F] hover:text-[#EA4335] hover:bg-[#282A2C] transition-all cursor-pointer shrink-0 ml-1"
-                            title="Delete chat"
-                            aria-label={`Delete ${chat.title}`}
-                          >
-                            <MdDelete size={14} />
-                          </button>
-                        )}
+                        <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0 ml-1">
+                          {onRenameChat && (
+                            <button
+                              type="button"
+                              onClick={(e) => handleStartRename(e, chat)}
+                              className="p-1 rounded text-[#8E918F] hover:text-[#8AB4F8] hover:bg-[#282A2C] transition-all cursor-pointer"
+                              title="Rename chat"
+                              aria-label={`Rename ${chat.title}`}
+                            >
+                              <MdEdit size={13} />
+                            </button>
+                          )}
+
+                          {onDeleteChat && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setDeletingChat(chat);
+                              }}
+                              className="p-1 rounded text-[#8E918F] hover:text-[#EA4335] hover:bg-[#282A2C] transition-all cursor-pointer"
+                              title="Delete chat"
+                              aria-label={`Delete ${chat.title}`}
+                            >
+                              <MdDelete size={14} />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -385,6 +504,23 @@ export function ChatSidebar({
           aria-label="Resize sidebar"
         />
       )}
+
+      {/* Delete Chat Confirmation Modal */}
+      <ConfirmModal
+        isOpen={Boolean(deletingChat)}
+        title="Delete Chat"
+        description={`Are you sure you want to delete "${deletingChat?.title || 'this chat'}"? This action cannot be undone.`}
+        confirmLabel="Delete"
+        cancelLabel="Cancel"
+        isDestructive={true}
+        onConfirm={() => {
+          if (deletingChat && onDeleteChat) {
+            onDeleteChat(deletingChat.id);
+          }
+          setDeletingChat(null);
+        }}
+        onClose={() => setDeletingChat(null)}
+      />
     </aside>
   );
 }

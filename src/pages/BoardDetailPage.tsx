@@ -1,19 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import {
   VerdictBadge,
   InferenceBadge,
   VerdictLogo,
+  AddFromChatModal,
 } from '@verdict/ui';
 import {
   subscribeBoardItems,
   removeItemFromBoard,
+  saveItemToBoard,
+  saveItemToLocalBoard,
+  getLocalBoards,
+  getLocalBoardItems,
+  removeLocalBoardItem,
+  getChatVerdicts,
   runBoardQA,
   getDoc,
   boardDoc,
   createChat,
   type BoardItem,
+  type ProductVerdict,
+  type ChatVerdictItem,
   type InferenceSourceType,
 } from '@verdict/core';
 import {
@@ -23,6 +32,7 @@ import {
   MdArrowUpward,
   MdLaunch,
   MdShoppingBag,
+  MdSearch,
 } from 'react-icons/md';
 
 export function BoardDetailPage() {
@@ -32,6 +42,10 @@ export function BoardDetailPage() {
 
   const [items, setItems] = useState<BoardItem[]>([]);
   const [boardName, setBoardName] = useState('Saved Board');
+
+  // Search items from chat modal state
+  const [showAddFromChat, setShowAddFromChat] = useState(false);
+  const [chatVerdicts, setChatVerdicts] = useState<ChatVerdictItem[]>([]);
 
   // Board Q&A State
   const [qaInput, setQaInput] = useState('');
@@ -44,8 +58,34 @@ export function BoardDetailPage() {
     }>
   >([]);
 
+  const loadChatVerdicts = useCallback(async () => {
+    try {
+      const list = await getChatVerdicts(user?.uid);
+      setChatVerdicts(list);
+    } catch (err) {
+      console.warn('Error loading chat verdicts:', err);
+    }
+  }, [user]);
+
   useEffect(() => {
-    if (!user || !boardId) return;
+    if (!boardId) return;
+
+    if (!user) {
+      // Guest / local boards
+      const local = getLocalBoards().find((b) => b.id === boardId);
+      if (local) setBoardName(local.name);
+      setItems(getLocalBoardItems(boardId));
+
+      const handleBoardUpdate = () => {
+        const updatedLocal = getLocalBoards().find((b) => b.id === boardId);
+        if (updatedLocal) setBoardName(updatedLocal.name);
+        setItems(getLocalBoardItems(boardId));
+      };
+      window.addEventListener('verdict_boards_updated', handleBoardUpdate);
+      return () => {
+        window.removeEventListener('verdict_boards_updated', handleBoardUpdate);
+      };
+    }
 
     getDoc(boardDoc(user.uid, boardId))
       .then((snap) => {
@@ -62,12 +102,29 @@ export function BoardDetailPage() {
     return unsubscribe;
   }, [user, boardId]);
 
+  // Pre-load chat verdicts when mounting
+  useEffect(() => {
+    loadChatVerdicts();
+  }, [loadChatVerdicts]);
+
   const handleRemoveItem = async (itemId: string) => {
-    if (!user || !boardId) {
-      setItems((prev) => prev.filter((i) => i.id !== itemId));
+    if (!boardId) return;
+    if (!user) {
+      removeLocalBoardItem(boardId, itemId);
+      setItems(getLocalBoardItems(boardId));
       return;
     }
     await removeItemFromBoard(user.uid, boardId, itemId);
+  };
+
+  const handleAddItemFromChat = async (verdict: ProductVerdict) => {
+    if (!boardId) return;
+    if (user) {
+      await saveItemToBoard(user.uid, boardId, verdict);
+    } else {
+      saveItemToLocalBoard(boardId, verdict);
+      setItems(getLocalBoardItems(boardId));
+    }
   };
 
   const handleRecheck = async (item: BoardItem) => {
@@ -116,6 +173,7 @@ export function BoardDetailPage() {
 
   return (
     <div className="flex-1 flex flex-col h-screen overflow-hidden bg-[#131314]">
+      {/* Top Bar */}
       <header className="h-[52px] min-h-[52px] border-b border-[#1E1F20] px-4 sm:px-6 flex items-center justify-between shrink-0 select-none bg-[#131314] z-10">
         <div className="flex items-center gap-3">
           <button
@@ -128,20 +186,50 @@ export function BoardDetailPage() {
           </button>
           <h2 className="text-sm font-medium text-[#E3E3E3]">{boardName}</h2>
         </div>
-        <span className="text-xs text-[#8E918F]">
-          {items.length} {items.length === 1 ? 'item' : 'items'}
-        </span>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              loadChatVerdicts();
+              setShowAddFromChat(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-[#1E1F20] hover:bg-[#282A2C] text-[#8AB4F8] border border-[#282A2C] hover:border-[#8AB4F8]/40 transition-colors cursor-pointer"
+            title="Search and add products from chats"
+          >
+            <MdSearch size={15} />
+            <span>Search from Chat</span>
+          </button>
+          <span className="text-xs text-[#8E918F]">
+            {items.length} {items.length === 1 ? 'item' : 'items'}
+          </span>
+        </div>
       </header>
 
+      {/* Main Content */}
       <div className="flex-1 overflow-y-auto p-5 sm:p-8 lg:p-10 space-y-8">
         <div className="max-w-6xl mx-auto space-y-8">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#E3E3E3]">
-              {boardName}
-            </h1>
-            <p className="text-xs sm:text-sm text-[#C4C7C5] mt-1">
-              {items.length} {items.length === 1 ? 'saved product' : 'saved products'} in this collection
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#E3E3E3]">
+                {boardName}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#C4C7C5] mt-1">
+                {items.length} {items.length === 1 ? 'saved product' : 'saved products'} in this collection
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                loadChatVerdicts();
+                setShowAddFromChat(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs sm:text-sm font-medium bg-[#1E1F20] hover:bg-[#282A2C] text-[#E3E3E3] border border-[#282A2C] hover:border-[#8AB4F8]/40 transition-colors cursor-pointer self-start sm:self-center"
+            >
+              <MdSearch size={16} className="text-[#8AB4F8]" />
+              <span>Add from Chat</span>
+            </button>
           </div>
 
           {items.length === 0 ? (
@@ -149,15 +237,28 @@ export function BoardDetailPage() {
               <MdShoppingBag size={36} className="mx-auto text-[#8E918F] opacity-40" />
               <h3 className="text-base font-semibold text-[#E3E3E3]">No saved products yet</h3>
               <p className="text-xs sm:text-sm text-[#8E918F] max-w-sm mx-auto leading-relaxed">
-                Verify real products in Chat or Trending and save them here to compare and ask AI questions.
+                Add verified products from your chat history or run new verifications in chat.
               </p>
-              <button
-                type="button"
-                onClick={() => navigate('/app')}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium bg-[#1E1F20] hover:bg-[#282A2C] text-[#E3E3E3] border border-[#282A2C] transition-colors mt-2"
-              >
-                Verify a product
-              </button>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    loadChatVerdicts();
+                    setShowAddFromChat(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#8AB4F8] hover:bg-[#A8C7FA] text-[#001D35] transition-all shadow-sm cursor-pointer"
+                >
+                  <MdSearch size={16} />
+                  <span>Search items from chat</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/app')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium bg-[#1E1F20] hover:bg-[#282A2C] text-[#E3E3E3] border border-[#282A2C] transition-colors cursor-pointer"
+                >
+                  Verify a product
+                </button>
+              </div>
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5 sm:gap-6">
@@ -295,6 +396,17 @@ export function BoardDetailPage() {
           )}
         </div>
       </div>
+
+      {/* Add From Chat Modal */}
+      <AddFromChatModal
+        isOpen={showAddFromChat}
+        boardName={boardName}
+        chatProducts={chatVerdicts}
+        existingUrls={new Set(items.map((i) => i.url))}
+        onAddItem={handleAddItemFromChat}
+        onClose={() => setShowAddFromChat(false)}
+        onNavigateToChat={(targetChatId) => navigate(`/app/chat/${targetChatId}`)}
+      />
     </div>
   );
 }

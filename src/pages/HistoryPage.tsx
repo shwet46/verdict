@@ -1,17 +1,23 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
+import { ConfirmModal } from '@verdict/ui';
 import {
   subscribeRecentChats,
   deleteChat,
+  updateChat,
   getLocalChats,
   deleteLocalChat,
+  updateLocalChatTitle,
+  safeParseDate,
   type Chat,
 } from '@verdict/core';
 import {
   MdSearch,
   MdHistory,
   MdDelete,
+  MdEdit,
+  MdCheck,
   MdChatBubbleOutline,
   MdArrowForward,
   MdClose,
@@ -23,6 +29,18 @@ export function HistoryPage() {
 
   const [chats, setChats] = useState<Chat[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [editingChatId, setEditingChatId] = useState<string | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [deletingChatId, setDeletingChatId] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const editInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (editingChatId && editInputRef.current) {
+      editInputRef.current.focus();
+      editInputRef.current.select();
+    }
+  }, [editingChatId]);
 
   useEffect(() => {
     if (!user) {
@@ -48,15 +66,60 @@ export function HistoryPage() {
     return titleMatch || reqMatch;
   });
 
-  const handleDelete = async (e: React.MouseEvent, chatId: string) => {
+  const handleDeleteClick = (e: React.MouseEvent, chatId: string) => {
     e.stopPropagation();
-    if (!window.confirm('Delete this verification history?')) return;
+    setDeletingChatId(chatId);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingChatId) return;
+    const targetId = deletingChatId;
+    setDeletingChatId(null);
     if (!user) {
-      deleteLocalChat(chatId);
+      deleteLocalChat(targetId);
       setChats(getLocalChats());
       return;
     }
-    await deleteChat(user.uid, chatId);
+    await deleteChat(user.uid, targetId);
+  };
+
+  const handleStartEdit = (e: React.MouseEvent, chat: Chat) => {
+    e.stopPropagation();
+    setEditingChatId(chat.id);
+    setEditTitle(chat.title);
+  };
+
+  const handleCancelEdit = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setEditingChatId(null);
+    setEditTitle('');
+  };
+
+  const handleSaveTitle = async (e: React.MouseEvent | React.FormEvent, chatId: string) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const trimmed = editTitle.trim();
+    if (!trimmed) {
+      handleCancelEdit();
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      setChats((prev) =>
+        prev.map((c) => (c.id === chatId ? { ...c, title: trimmed } : c)),
+      );
+      updateLocalChatTitle(chatId, trimmed);
+
+      if (user) {
+        await updateChat(user.uid, chatId, { title: trimmed });
+      }
+      setEditingChatId(null);
+    } catch (err) {
+      console.error('Failed to update chat title:', err);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -148,12 +211,71 @@ export function HistoryPage() {
                       <MdChatBubbleOutline size={18} />
                     </div>
 
-                    <div className="min-w-0 space-y-1">
-                      <h3 className="font-semibold text-sm text-[#E3E3E3] group-hover:text-[#8AB4F8] transition-colors truncate">
-                        {chat.title}
-                      </h3>
+                    <div className="min-w-0 space-y-1 flex-1">
+                      {editingChatId === chat.id ? (
+                        <div
+                          className="pt-0.5 pb-1 space-y-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <form
+                            onSubmit={(e) => handleSaveTitle(e, chat.id)}
+                            className="flex items-center gap-2 max-w-md"
+                          >
+                            <input
+                              ref={editInputRef}
+                              type="text"
+                              value={editTitle}
+                              onChange={(e) => setEditTitle(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Escape') {
+                                  e.stopPropagation();
+                                  handleCancelEdit();
+                                }
+                              }}
+                              disabled={isSaving}
+                              className="flex-1 bg-[#131314] text-[#E3E3E3] text-sm font-medium px-3 py-1.5 rounded-xl border border-[#444746] focus:border-[#8AB4F8] focus:ring-1 focus:ring-[#8AB4F8]/40 outline-none transition-all placeholder-[#8E918F]"
+                              placeholder="Enter verification title..."
+                            />
+                            <button
+                              type="submit"
+                              disabled={isSaving || !editTitle.trim()}
+                              className="p-1.5 rounded-xl bg-[#8AB4F8]/15 hover:bg-[#8AB4F8]/25 text-[#8AB4F8] hover:text-white border border-[#8AB4F8]/30 transition-all cursor-pointer disabled:opacity-50"
+                              title="Save title"
+                            >
+                              <MdCheck size={18} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleCancelEdit}
+                              disabled={isSaving}
+                              className="p-1.5 rounded-xl hover:bg-[#282A2C] text-[#8E918F] hover:text-[#E3E3E3] transition-all cursor-pointer"
+                              title="Cancel"
+                            >
+                              <MdClose size={18} />
+                            </button>
+                          </form>
+                          <span className="text-[10px] text-[#8E918F]">
+                            Press Enter to save, Escape to cancel
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-semibold text-sm text-[#E3E3E3] group-hover:text-[#8AB4F8] transition-colors truncate">
+                            {chat.title}
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={(e) => handleStartEdit(e, chat)}
+                            className="opacity-0 group-hover:opacity-100 p-1 rounded-md text-[#8E918F] hover:text-[#8AB4F8] hover:bg-[#282A2C] transition-all cursor-pointer"
+                            title="Edit chat title"
+                            aria-label={`Edit ${chat.title}`}
+                          >
+                            <MdEdit size={14} />
+                          </button>
+                        </div>
+                      )}
                       <div className="text-[11px] text-[#8E918F]">
-                        {new Date(chat.updatedAt).toLocaleDateString(undefined, {
+                        {safeParseDate(chat.updatedAt || chat.createdAt).toLocaleDateString(undefined, {
                           month: 'short',
                           day: 'numeric',
                           year: 'numeric',
@@ -181,11 +303,23 @@ export function HistoryPage() {
 
                   {/* Action Buttons */}
                   <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                    {editingChatId !== chat.id && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleStartEdit(e, chat)}
+                        className="p-2 rounded-xl opacity-0 group-hover:opacity-100 hover:bg-[#282A2C] text-[#8E918F] hover:text-[#8AB4F8] transition-all cursor-pointer"
+                        title="Edit chat title"
+                        aria-label={`Edit ${chat.title}`}
+                      >
+                        <MdEdit size={18} />
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={(e) => handleDelete(e, chat.id)}
-                      className="p-2 rounded-xl opacity-0 group-hover:opacity-100 hover:bg-[#282A2C] text-[#8E918F] hover:text-[#EA4335] transition-all"
+                      onClick={(e) => handleDeleteClick(e, chat.id)}
+                      className="p-2 rounded-xl opacity-0 group-hover:opacity-100 hover:bg-[#282A2C] text-[#8E918F] hover:text-[#EA4335] transition-all cursor-pointer"
                       title="Delete verification session"
+                      aria-label={`Delete ${chat.title}`}
                     >
                       <MdDelete size={18} />
                     </button>
@@ -197,6 +331,17 @@ export function HistoryPage() {
               ))}
             </div>
           )}
+
+          {/* Delete Confirmation Modal */}
+          <ConfirmModal
+            isOpen={Boolean(deletingChatId)}
+            title="Delete Verification Session"
+            description="Are you sure you want to delete this product verification session? All audited specs, claims, and messages will be permanently removed."
+            confirmLabel="Delete Session"
+            isDestructive={true}
+            onConfirm={handleConfirmDelete}
+            onClose={() => setDeletingChatId(null)}
+          />
         </div>
       </div>
     </div>

@@ -16,3 +16,7 @@ export { VerdictCard } from './components/VerdictCard';
 export { ComparisonModal } from './components/ComparisonModal';
 export { BoardCard } from './components/BoardCard';
 export { SaveToBoardModal } from './components/SaveToBoardModal';
+export { AddFromChatModal, type AddFromChatModalProps } from './components/AddFromChatModal';
+export { PromptModal, type PromptModalProps } from './components/PromptModal';
+export { ConfirmModal, type ConfirmModalProps } from './components/ConfirmModal';
+export { PreferencesModal, type PreferencesModalProps } from './components/PreferencesModal';

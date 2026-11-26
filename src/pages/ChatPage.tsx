@@ -9,6 +9,7 @@ import {
   StatusStream,
   VerdictCard,
   ComparisonModal,
+  SaveToBoardModal,
   ShimmerBlock,
 } from '@verdict/ui';
 import {
@@ -26,6 +27,15 @@ import {
   saveLocalChatMessage,
   saveLocalChat,
   getCloudModelName,
+  subscribeUserBoards,
+  getLocalBoards,
+  getLocalBoardItems,
+  saveItemToBoard,
+  saveItemToLocalBoard,
+  createBoard,
+  createLocalBoard,
+  safeParseDate,
+  type Board,
   type ChatMessage,
   type Requirement,
   type ProductVerdict,
@@ -46,7 +56,7 @@ function mergeAndDedupeMessages(
   for (const m of prevMsgs) byId.set(m.id, m);
 
   for (const m of remoteMsgs) {
-    const mTime = new Date(m.createdAt).getTime();
+    const mTime = safeParseDate(m.createdAt).getTime();
     const mImg = m.imageUrls?.[0] || '';
     for (const [existingId, existing] of byId.entries()) {
       if (existingId === m.id) continue;
@@ -59,7 +69,7 @@ function mergeAndDedupeMessages(
 
       const isOptimisticLocalId =
         existingId.startsWith('user-') || existingId.startsWith('msg-');
-      const existingTime = new Date(existing.createdAt).getTime();
+      const existingTime = safeParseDate(existing.createdAt).getTime();
       const closeInTime =
         !Number.isNaN(mTime) &&
         !Number.isNaN(existingTime) &&
@@ -73,7 +83,7 @@ function mergeAndDedupeMessages(
   }
 
   return Array.from(byId.values()).sort(
-    (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+    (a, b) => safeParseDate(a.createdAt).getTime() - safeParseDate(b.createdAt).getTime(),
   );
 }
 
@@ -94,8 +104,10 @@ export function ChatPage() {
   const [compareList, setCompareList] = useState<ProductVerdict[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
 
-  // Saved items tracking
+  // Saved items tracking & boards
   const [savedUrls, setSavedUrls] = useState<Set<string>>(new Set());
+  const [boards, setBoards] = useState<Board[]>([]);
+  const [activeSaveVerdict, setActiveSaveVerdict] = useState<ProductVerdict | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -103,6 +115,44 @@ export function ChatPage() {
   const inFlightRef = useRef(false);
   const lastImageRef = useRef<{ base64: string; mimeType: string } | undefined>(undefined);
   const prevChatIdRef = useRef<string | undefined>(chatId);
+
+  // Subscribe to user/local boards
+  useEffect(() => {
+    if (!user) {
+      const initialBoards = getLocalBoards();
+      setBoards(initialBoards);
+      const initialUrls = new Set<string>();
+      for (const b of initialBoards) {
+        for (const it of getLocalBoardItems(b.id)) {
+          initialUrls.add(it.url);
+        }
+      }
+      if (initialUrls.size > 0) {
+        setSavedUrls((prev) => new Set([...prev, ...initialUrls]));
+      }
+
+      const handleBoardsUpdate = () => {
+        const updated = getLocalBoards();
+        setBoards(updated);
+        const urls = new Set<string>();
+        for (const b of updated) {
+          for (const it of getLocalBoardItems(b.id)) {
+            urls.add(it.url);
+          }
+        }
+        setSavedUrls((prev) => new Set([...prev, ...urls]));
+      };
+      window.addEventListener('verdict_boards_updated', handleBoardsUpdate);
+      return () => {
+        window.removeEventListener('verdict_boards_updated', handleBoardsUpdate);
+      };
+    }
+
+    const unsubscribe = subscribeUserBoards(user.uid, (bList) => {
+      setBoards(bList);
+    });
+    return unsubscribe;
+  }, [user]);
 
   const formatBadgeLabel = (source: 'ON_DEVICE' | 'IN_CLOUD', withSearch = false) => {
     if (source === 'ON_DEVICE') return 'Gemini Nano (on-device)';
@@ -622,13 +672,26 @@ Click any product title or **View Real Product** link below to open the verified
   };
 
   const handleSaveToBoard = (verdict: ProductVerdict) => {
-    const nextSaved = new Set(savedUrls);
-    if (nextSaved.has(verdict.listing.url)) {
-      nextSaved.delete(verdict.listing.url);
+    setActiveSaveVerdict(verdict);
+  };
+
+  const handleConfirmSaveToBoard = async (boardId: string) => {
+    if (!activeSaveVerdict) return;
+    const v = activeSaveVerdict;
+    if (user) {
+      await saveItemToBoard(user.uid, boardId, v);
     } else {
-      nextSaved.add(verdict.listing.url);
+      saveItemToLocalBoard(boardId, v);
     }
-    setSavedUrls(nextSaved);
+    setSavedUrls((prev) => new Set(prev).add(v.listing.url));
+  };
+
+  const handleCreateBoardForSave = async (name: string): Promise<string> => {
+    if (user) {
+      return await createBoard(user.uid, name);
+    } else {
+      return createLocalBoard(name);
+    }
   };
 
   const firstUserMsg = messages.find((m) => m.role === 'user');
@@ -784,6 +847,16 @@ Click any product title or **View Real Product** link below to open the verified
             setCompareList(next);
             if (next.length === 0) setShowCompareModal(false);
           }}
+        />
+      )}
+
+      {activeSaveVerdict && (
+        <SaveToBoardModal
+          verdict={activeSaveVerdict}
+          boards={boards}
+          onSaveToBoard={handleConfirmSaveToBoard}
+          onCreateBoard={handleCreateBoardForSave}
+          onClose={() => setActiveSaveVerdict(null)}
         />
       )}
 

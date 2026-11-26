@@ -1,14 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
-import { ChatSidebar } from '@verdict/ui';
+import { ChatSidebar, PreferencesModal } from '@verdict/ui';
 import {
   subscribeRecentChats,
   deleteChat,
+  updateChat,
   getLocalChats,
   deleteLocalChat,
+  updateLocalChatTitle,
   syncLocalChatsToFirestore,
   signOut,
+  userDoc,
+  getDoc,
+  setDoc,
   type Chat,
 } from '@verdict/core';
 import { NewChatPage } from './NewChatPage';
@@ -27,12 +32,75 @@ export function AppShell() {
 
   const [chats, setChats] = useState<Chat[]>(() => getLocalChats());
   const [isHybridOnline, setIsHybridOnline] = useState(true);
+  const [showPreferencesModal, setShowPreferencesModal] = useState(false);
 
   const chatMatch = location.pathname.match(/\/app\/chat\/([^/]+)/);
   const activeChatId = chatMatch ? chatMatch[1] : undefined;
 
   const loadLocalChats = () => {
     setChats(getLocalChats());
+  };
+
+  // Check if new user needs preference onboarding
+  useEffect(() => {
+    const isConfiguredLocally = localStorage.getItem('verdict_preferences_configured');
+    if (isConfiguredLocally) return;
+
+    if (user) {
+      getDoc(userDoc(user.uid))
+        .then((snap) => {
+          if (snap.exists() && snap.data()?.preferencesConfigured) {
+            localStorage.setItem('verdict_preferences_configured', 'true');
+          } else {
+            setShowPreferencesModal(true);
+          }
+        })
+        .catch(() => {
+          setShowPreferencesModal(true);
+        });
+    } else {
+      setShowPreferencesModal(true);
+    }
+  }, [user]);
+
+  const handleSavePreferences = async (prefs: {
+    interests: string[];
+    preferences: string[];
+    currency: string;
+    budgetMax: number;
+  }) => {
+    const profile = {
+      ...prefs,
+      preferencesConfigured: true,
+      updatedAt: new Date().toISOString(),
+    };
+
+    localStorage.setItem('verdict_user_profile', JSON.stringify(profile));
+    localStorage.setItem('verdict_preferences_configured', 'true');
+    window.dispatchEvent(new CustomEvent('verdict_profile_updated', { detail: profile }));
+
+    if (user) {
+      try {
+        await setDoc(
+          userDoc(user.uid),
+          {
+            ...prefs,
+            preferencesConfigured: true,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true },
+        );
+      } catch (err) {
+        console.warn('Failed to save preferences to Firestore:', err);
+      }
+    }
+
+    setShowPreferencesModal(false);
+  };
+
+  const handleSkipPreferences = () => {
+    localStorage.setItem('verdict_preferences_configured', 'true');
+    setShowPreferencesModal(false);
   };
 
   useEffect(() => {
@@ -95,6 +163,21 @@ export function AppShell() {
     }
   };
 
+  const handleRenameChat = async (chatId: string, newTitle: string) => {
+    updateLocalChatTitle(chatId, newTitle);
+    setChats((prev) =>
+      prev.map((c) => (c.id === chatId ? { ...c, title: newTitle } : c)),
+    );
+
+    if (user) {
+      try {
+        await updateChat(user.uid, chatId, { title: newTitle });
+      } catch (err) {
+        console.error('Failed to rename chat in Firestore:', err);
+      }
+    }
+  };
+
   const handleNavigate = (route: string) => {
     navigate(route);
   };
@@ -120,6 +203,7 @@ export function AppShell() {
         onSelectChat={handleSelectChat}
         onNewChat={handleNewChat}
         onDeleteChat={handleDeleteChat}
+        onRenameChat={handleRenameChat}
         onNavigate={handleNavigate}
         currentRoute={location.pathname}
         user={user}
@@ -140,6 +224,14 @@ export function AppShell() {
           <Route path="/test-suite" element={<TestSuitePage />} />
         </Routes>
       </main>
+
+      {/* New User Onboarding Preferences Modal (Skippable) */}
+      <PreferencesModal
+        isOpen={showPreferencesModal}
+        onSave={handleSavePreferences}
+        onSkip={handleSkipPreferences}
+        onClose={handleSkipPreferences}
+      />
     </div>
   );
 }

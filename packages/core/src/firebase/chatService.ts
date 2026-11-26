@@ -22,6 +22,35 @@ import type { Chat, ChatMessage, Requirement } from '../types';
 
 const LOCAL_CHATS_KEY = 'verdict_local_chats';
 
+export function safeParseDate(val: any): Date {
+  if (!val) return new Date();
+  if (val instanceof Date) {
+    return isNaN(val.getTime()) ? new Date() : val;
+  }
+  // Firestore Timestamp instance (has toDate method)
+  if (typeof val === 'object' && typeof val.toDate === 'function') {
+    try {
+      const d = val.toDate();
+      if (d instanceof Date && !isNaN(d.getTime())) return d;
+    } catch {}
+  }
+  // Serialized Firestore Timestamp object { seconds, nanoseconds } or { _seconds, _nanoseconds }
+  if (typeof val === 'object') {
+    const secs = val.seconds ?? val._seconds;
+    if (typeof secs === 'number') {
+      const nanos = val.nanoseconds ?? val._nanoseconds ?? 0;
+      const d = new Date(secs * 1000 + Math.floor(nanos / 1000000));
+      if (!isNaN(d.getTime())) return d;
+    }
+  }
+  // String, number (epoch millis), or ISO string
+  const parsed = new Date(val);
+  if (!isNaN(parsed.getTime())) {
+    return parsed;
+  }
+  return new Date();
+}
+
 export function getLocalChats(): Chat[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -30,8 +59,8 @@ export function getLocalChats(): Chat[] {
     const list = JSON.parse(raw);
     return list.map((c: any) => ({
       ...c,
-      createdAt: new Date(c.createdAt),
-      updatedAt: new Date(c.updatedAt),
+      createdAt: safeParseDate(c.createdAt),
+      updatedAt: safeParseDate(c.updatedAt),
     }));
   } catch {
     return [];
@@ -70,6 +99,26 @@ export function deleteLocalChat(chatId: string): void {
   }
 }
 
+export function updateLocalChatTitle(chatId: string, title: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const current = getLocalChats();
+    const updated = current.map((c) =>
+      c.id === chatId
+        ? {
+            ...c,
+            title,
+            updatedAt: new Date(),
+          }
+        : c,
+    );
+    localStorage.setItem(LOCAL_CHATS_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new CustomEvent('verdict_chats_updated'));
+  } catch (err) {
+    console.warn('Failed to update local chat title:', err);
+  }
+}
+
 export function getLocalChatMessages(chatId: string): ChatMessage[] {
   if (typeof window === 'undefined') return [];
   try {
@@ -78,7 +127,7 @@ export function getLocalChatMessages(chatId: string): ChatMessage[] {
     const msgs = JSON.parse(raw);
     return msgs.map((m: any) => ({
       ...m,
-      createdAt: new Date(m.createdAt),
+      createdAt: safeParseDate(m.createdAt),
     }));
   } catch {
     return [];
@@ -119,7 +168,9 @@ export function saveLocalChatMessage(chatId: string, message: ChatMessage): void
 export function removeUndefined<T>(obj: T): T {
   if (obj === null || obj === undefined) return obj;
   if (Array.isArray(obj)) {
-    return obj.map(removeUndefined) as unknown as T;
+    return obj
+      .filter((v) => v !== undefined)
+      .map(removeUndefined) as unknown as T;
   }
   if (typeof obj === 'object' && !(obj instanceof Date) && !(obj instanceof Timestamp)) {
     const cleaned: Record<string, any> = {};
@@ -207,6 +258,9 @@ export async function updateChat(
     }),
     { merge: true },
   );
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('verdict_chats_updated'));
+  }
 }
 
 export async function deleteChat(uid: string, chatId: string): Promise<void> {
@@ -232,8 +286,8 @@ export function subscribeRecentChats(
       id: docSnap.id,
       title: d.title || 'Untitled',
       requirements: d.requirements || [],
-      createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : d.createdAt ? new Date(d.createdAt) : new Date(),
-      updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt.toDate() : d.updatedAt ? new Date(d.updatedAt) : new Date(),
+      createdAt: safeParseDate(d.createdAt),
+      updatedAt: safeParseDate(d.updatedAt || d.createdAt),
     };
   };
 
@@ -373,7 +427,7 @@ export function subscribeChatMessages(
           inferenceSource: d.inferenceSource,
           groundingMeta: d.groundingMeta,
           imageUrls: d.imageUrls,
-          createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : d.createdAt ? new Date(d.createdAt) : new Date(),
+          createdAt: safeParseDate(d.createdAt),
         };
       });
       callback(messages);

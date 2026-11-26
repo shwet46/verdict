@@ -4,6 +4,46 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { ProductVerdict } from '@verdict/core';
 import * as UI from './index';
 
+const baseVerdict: ProductVerdict = {
+  listing: {
+    title: 'Minimalist Stainless Steel Hoops',
+    url: 'https://example-store.com/products/hoops',
+    imageUrl: '',
+    seller: 'Example Store',
+    sellerDomain: 'example-store.com',
+    price: 0,
+    currency: 'INR',
+    shipping: 'Check seller page',
+    returnPolicy: 'See seller listing',
+    description: '',
+    specs: {},
+  },
+  verdict: 'Maybe',
+  rationale: 'Verified listing specs from store page.',
+  claims: [],
+  reviewSummary: {
+    topPros: [],
+    topCons: [],
+    recurringComplaints: [],
+    sampleSize: 0,
+    sourceBreakdown: {},
+    socialReviews: [],
+  },
+  trustScore: {
+    score: 75,
+    explanation: 'Grounded in product page data.',
+    factors: {
+      duplicatePhrasing: 15,
+      burstTiming: 15,
+      incentivizedKeywords: 15,
+      ratingSkew: 15,
+      aiJudgment: 15,
+    },
+  },
+  totalCost: 0,
+  overBudget: false,
+};
+
 describe('@verdict/ui component exports and contracts', () => {
   it('exports all core chat and page components', () => {
     expect(UI.ChatInputPill).toBeDefined();
@@ -18,6 +58,11 @@ describe('@verdict/ui component exports and contracts', () => {
     expect(UI.InferenceBadge).toBeDefined();
     expect(UI.VerdictLogo).toBeDefined();
     expect(UI.MarkdownContent).toBeDefined();
+    expect(UI.PromptModal).toBeDefined();
+    expect(UI.ConfirmModal).toBeDefined();
+    expect(UI.SaveToBoardModal).toBeDefined();
+    expect(UI.AddFromChatModal).toBeDefined();
+    expect(UI.PreferencesModal).toBeDefined();
   });
 
   it('provides functional React components', () => {
@@ -32,6 +77,11 @@ describe('@verdict/ui component exports and contracts', () => {
     expect(typeof UI.StatusStream).toBe('function');
     expect(typeof UI.InferenceBadge).toBe('function');
     expect(typeof UI.VerdictLogo).toBe('function');
+    expect(typeof UI.PromptModal).toBe('function');
+    expect(typeof UI.ConfirmModal).toBe('function');
+    expect(typeof UI.SaveToBoardModal).toBe('function');
+    expect(typeof UI.AddFromChatModal).toBe('function');
+    expect(typeof UI.PreferencesModal).toBe('function');
   });
 
   it('exports VERDICT_STEPS with 4 sequential verification pipeline stages', () => {
@@ -42,46 +92,6 @@ describe('@verdict/ui component exports and contracts', () => {
 });
 
 describe('VerdictCard missing-data rendering', () => {
-  const baseVerdict: ProductVerdict = {
-    listing: {
-      title: 'Minimalist Stainless Steel Hoops',
-      url: 'https://example-store.com/products/hoops',
-      imageUrl: '',
-      seller: 'Example Store',
-      sellerDomain: 'example-store.com',
-      price: 0,
-      currency: 'INR',
-      shipping: 'Check seller page',
-      returnPolicy: 'See seller listing',
-      description: '',
-      specs: {},
-    },
-    verdict: 'Maybe',
-    rationale: 'Verified listing specs from store page.',
-    claims: [],
-    reviewSummary: {
-      topPros: [],
-      topCons: [],
-      recurringComplaints: [],
-      sampleSize: 0,
-      sourceBreakdown: {},
-      socialReviews: [],
-    },
-    trustScore: {
-      score: 75,
-      explanation: 'Grounded in product page data.',
-      factors: {
-        duplicatePhrasing: 15,
-        burstTiming: 15,
-        incentivizedKeywords: 15,
-        ratingSkew: 15,
-        aiJudgment: 15,
-      },
-    },
-    totalCost: 0,
-    overBudget: false,
-  };
-
   it('omits photo container and empty/placeholder sections when data is unavailable', () => {
     const html = renderToStaticMarkup(
       React.createElement(UI.VerdictCard, { verdict: baseVerdict }),
@@ -251,5 +261,146 @@ describe('MarkdownContent formatting and rendering', () => {
 
     expect(html).toContain('Streaming test');
     expect(html).toContain('animate-pulse');
+  });
+
+  it('renders ChatSidebar with chats and rename action button', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(UI.ChatSidebar, {
+        chats: [
+          {
+            id: 'c1',
+            title: 'Titanium Earring Verification',
+            requirements: [],
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          },
+        ],
+        onSelectChat: () => {},
+        onNewChat: () => {},
+        onRenameChat: () => {},
+        onDeleteChat: () => {},
+        onNavigate: () => {},
+      }),
+    );
+
+    expect(html).toContain('Titanium Earring Verification');
+    expect(html).toContain('Rename chat');
+    expect(html).toContain('Delete chat');
+  });
+
+  it('renders PromptModal with title, input, and action buttons when open', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(UI.PromptModal, {
+        isOpen: true,
+        title: 'Rename Board',
+        description: 'Enter new board name',
+        initialValue: 'Fashion',
+        confirmLabel: 'Save',
+        onConfirm: () => {},
+        onClose: () => {},
+      }),
+    );
+
+    expect(html).toContain('Rename Board');
+    expect(html).toContain('Enter new board name');
+    expect(html).toContain('value="Fashion"');
+    expect(html).toContain('Save');
+    expect(html).toContain('Cancel');
+  });
+
+  it('renders ConfirmModal with title, description, and action buttons when open', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(UI.ConfirmModal, {
+        isOpen: true,
+        title: 'Delete Board',
+        description: 'Are you sure you want to delete this board?',
+        confirmLabel: 'Delete Board',
+        isDestructive: true,
+        onConfirm: () => {},
+        onClose: () => {},
+      }),
+    );
+
+    expect(html).toContain('Delete Board');
+    expect(html).toContain('Are you sure you want to delete this board?');
+    expect(html).toContain('Delete Board');
+    expect(html).toContain('Cancel');
+  });
+
+  it('renders SaveToBoardModal with boards and create board option', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(UI.SaveToBoardModal, {
+        verdict: baseVerdict,
+        boards: [
+          {
+            id: 'b1',
+            name: 'Earring Wishlist',
+            coverUrls: [],
+            itemCount: 2,
+            createdAt: new Date(),
+          },
+        ],
+        onSaveToBoard: () => {},
+        onCreateBoard: async () => 'b2',
+        onClose: () => {},
+      }),
+    );
+
+    expect(html).toContain('Save to Board');
+    expect(html).toContain('Earring Wishlist');
+    expect(html).toContain('2 items');
+    expect(html).toContain('Minimalist Stainless Steel Hoops');
+    expect(html).toContain('Create new board');
+  });
+
+  it('renders AddFromChatModal with search filter, verdict filters, and chat product cards', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(UI.AddFromChatModal, {
+        isOpen: true,
+        boardName: 'Daily Essentials',
+        chatProducts: [
+          {
+            verdict: baseVerdict,
+            chatId: 'chat-101',
+            chatTitle: 'Summer Hoops Search',
+          },
+        ],
+        existingUrls: new Set<string>(),
+        onAddItem: () => {},
+        onClose: () => {},
+        onNavigateToChat: () => {},
+      }),
+    );
+
+    expect(html).toContain('Search Products from Chat');
+    expect(html).toContain('Daily Essentials');
+    expect(html).toContain('Search by product title, brand/seller, or chat name...');
+    expect(html).toContain('All Products');
+    expect(html).toContain('Minimalist Stainless Steel Hoops');
+    expect(html).toContain('Summer Hoops Search');
+    expect(html).toContain('Add to Board');
+  });
+
+  it('renders PreferencesModal with shopping categories and skippable actions', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(UI.PreferencesModal, {
+        isOpen: true,
+        initialInterests: ['Tech & Gadgets'],
+        initialPreferences: ['316L Surgical Stainless Steel (Anti-Tarnish & Sweatproof for Indian Weather)'],
+        initialCurrency: 'INR',
+        initialBudget: 5000,
+        onSave: () => {},
+        onSkip: () => {},
+        onClose: () => {},
+      }),
+    );
+
+    expect(html).toContain('Personalize Your Shopping Preferences');
+    expect(html).toContain('What do you shop for?');
+    expect(html).toContain('Tech &amp; Gadgets');
+    expect(html).toContain('Quality &amp; Verification Standards');
+    expect(html).toContain('Skip for now &amp; continue to chat');
+    expect(html).toContain('Save &amp; Continue');
+    expect(html).toContain('₹5,000');
   });
 });
