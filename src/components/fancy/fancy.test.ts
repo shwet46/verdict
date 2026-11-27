@@ -18,6 +18,7 @@ describe('Fancy Components exports and APIs', () => {
     expect(Fancy.StickyFooter).toBeDefined();
     expect(Fancy.StackingCards).toBeDefined();
     expect(Fancy.SimpleMarquee).toBeDefined();
+    expect(Fancy.GeminiGrainGradient).toBeDefined();
   });
 
   it('provides functional React components with proper displayName or function name', () => {
@@ -36,5 +37,6 @@ describe('Fancy Components exports and APIs', () => {
     expect(typeof Fancy.StickyFooter).toBe('function');
     expect(typeof Fancy.StackingCards).toBe('function');
     expect(typeof Fancy.SimpleMarquee).toBe('function');
+    expect(typeof Fancy.GeminiGrainGradient).toBe('function');
   });
 });

@@ -13,3 +13,4 @@ export * from './GooeySvgFilter';
 export * from './StickyFooter';
 export * from './StackingCards';
 export * from './SimpleMarquee';
+export * from './GeminiGrainGradient';

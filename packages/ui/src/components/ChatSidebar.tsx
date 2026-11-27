@@ -7,7 +7,6 @@ import {
   MdHistory,
   MdSettings,
   MdScience,
-  MdTune,
   MdDelete,
   MdEdit,
   MdCheck,
@@ -135,7 +134,6 @@ export function ChatSidebar({
     { label: 'History', icon: MdHistory, route: '/app/history' },
     { label: 'Trending', icon: MdTrendingUp, route: '/app/trending' },
     { label: 'Test Suite', icon: MdScience, route: '/app/test-suite' },
-    { label: 'Preferences', icon: MdTune, route: '/app/settings#preferences' },
     { label: 'Settings', icon: MdSettings, route: '/app/settings' },
   ];
 

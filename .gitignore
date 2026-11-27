@@ -14,3 +14,4 @@ gcloud-service-account.json
 ENV_SETUP.md
 DEMO.md
 .claude
+services.json

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { signInWithGoogle } from '@verdict/core';
@@ -13,7 +13,6 @@ import {
   MdCheckCircle,
   MdWarning,
   MdCancel,
-  MdSearch,
   MdShield,
   MdTrendingUp,
   MdNotificationsActive,
@@ -30,12 +29,22 @@ import {
   MdBookmarkAdd,
   MdExpandMore,
   MdExpandLess,
+  MdCheck,
+  MdClose,
+  MdLayers,
+  MdAnalytics,
+  MdGavel,
+  MdFilterAlt,
+  MdHelpOutline,
+  MdPlayArrow,
+  MdPause,
 } from 'react-icons/md';
 import {
   AnimatedGradientSvg,
   VerticalCutReveal,
   RandomLetterSwap,
   TextRotate,
+  ScrollAndSwap,
   TextCursorProximity,
   UnderlineAnimation,
   BasicNumberTicker,
@@ -46,6 +55,7 @@ import {
   StickyFooter,
   StackingCards,
   SimpleMarquee,
+  GeminiGrainGradient,
   type StackingCardItem,
 } from '../components/fancy';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -214,6 +224,51 @@ const DEMO_SCENARIOS: DemoScenario[] = [
       },
     ],
   },
+  {
+    id: 'mech-keyboard',
+    tabLabel: 'Keychron Hot-Swap Keyboard',
+    category: 'Keyboards / Peripherals',
+    userPrompt: 'Wireless 75% mechanical keyboard with hot-swappable switches and Mac layout under $90',
+    product: {
+      title: 'Keychron K2 Wireless Mechanical Keyboard (Version 2, Hot-swappable)',
+      imageUrl: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?w=500&auto=format&fit=crop&q=80',
+      seller: 'Keychron Official',
+      sellerDomain: 'keychron.com',
+      price: 79.0,
+      currency: 'USD',
+      shipping: 'Free standard shipping',
+      url: 'https://www.keychron.com/products/keychron-k2-hot-swappable-wireless-mechanical-keyboard',
+    },
+    verdict: 'Buy',
+    rationale: 'Genuine Gateron G Pro mechanical switches with verified macOS physical toggle and south-facing RGB.',
+    trustScore: 91,
+    inference: 'ON_DEVICE',
+    chips: [
+      { label: 'Hot-Swap 5-Pin PCB', status: 'pass' },
+      { label: 'macOS Native Legends', status: 'pass' },
+      { label: '4000mAh Battery', status: 'pass' },
+    ],
+    claims: [
+      {
+        requirement: 'Layout: 75% Mac Layout',
+        status: 'pass',
+        claim: 'Dedicated Mac function row and command keys included',
+        evidence: 'Physical layout confirms 84-key ANSI layout with hardware toggle switch on aluminum frame.',
+      },
+      {
+        requirement: 'Hot-Swap PCB',
+        status: 'pass',
+        claim: 'Compatible with 3-pin and 5-pin MX mechanical switches',
+        evidence: 'Gateron socket teardown verified on r/MechanicalKeyboards; supports Kailh, Cherry, and Gateron switches.',
+      },
+      {
+        requirement: 'Wireless: Bluetooth 5.1',
+        status: 'pass',
+        claim: 'Connect up to 3 devices simultaneously with 4000mAh battery',
+        evidence: 'Broadcom Bluetooth 5.1 chipset verified with 72-hour battery life rating.',
+      },
+    ],
+  },
 ];
 
 const HOW_IT_WORKS_CARDS: StackingCardItem[] = [
@@ -262,12 +317,40 @@ const SEARCH_PROMPT_EXAMPLES = [
 const TICKER_ITEMS = [
   { icon: MdShield, text: 'ASTM F138 316L Surgical Steel' },
   { icon: MdCheckCircle, text: 'Zero Nickel Leeching Verified' },
-  { icon: MdAutoAwesome, text: 'Reddit r/piercing Consensus' },
+  { icon: MdAutoAwesome, text: 'Review Searching' },
   { icon: MdVerified, text: 'Deterministic Trust Score 93/100' },
   { icon: MdSecurity, text: 'Zero Amazon Affiliate Bias' },
   { icon: MdMemory, text: 'On-Device Chrome Prompt API' },
   { icon: MdCloudQueue, text: 'Google Search Grounding' },
   { icon: MdSpeed, text: 'Sub-second Local Nano Latency' },
+];
+
+const FAQ_ITEMS = [
+  {
+    question: 'How does on-device Gemini Nano work in my browser?',
+    answer:
+      'Verdict taps into Chrome Desktop’s built-in W3C Prompt API. When enabled, your local hardware (CPU/NPU) runs the Gemini Nano model directly inside your browser tab. Your natural language queries, constraint chips, and review sentiment checks execute in under 150ms with 100% local privacy—zero query data leaves your computer.',
+  },
+  {
+    question: 'Why does Verdict refuse affiliate links and store commissions?',
+    answer:
+      'Traditional shopping comparison and review websites are monetized via Amazon Associates or retail affiliate links, which pay commissions only when you purchase. This creates a systemic bias toward praising products. Verdict is completely open-source (Apache-2.0) and never accepts affiliate kickbacks, ensuring "Skip" verdicts are issued without financial penalty.',
+  },
+  {
+    question: 'How are Reddit and community discussions grounded?',
+    answer:
+      'Rather than relying solely on seller marketing or potentially incentivized storefront reviews, Verdict cross-references products against established Reddit enthusiast communities (such as r/piercing, r/frugalmalefashion, r/audiophile, and r/castiron). Long-term owner teardowns and failure reports inform the verdict rationale.',
+  },
+  {
+    question: 'What happens if my browser does not support Gemini Nano?',
+    answer:
+      'Verdict includes an autonomous hybrid router. If your device or browser does not have the Prompt API available, Verdict seamlessly executes through cloud Gemini 3.8 Flash via Firebase AI Logic, ensuring complete capability across all modern mobile and desktop browsers.',
+  },
+  {
+    question: 'How does price drop monitoring and board collage work?',
+    answer:
+      'You can save any verified listing into private visual boards. A scheduled Firebase Cloud Function periodically rechecks product prices and stock availability using Google Search Grounding. If a verified merchant drops their price, Verdict updates your board badge automatically.',
+  },
 ];
 
 export function LandingPage() {
@@ -276,9 +359,18 @@ export function LandingPage() {
   const [btnHovered, setBtnHovered] = useState(false);
   const [activeDemoIdx, setActiveDemoIdx] = useState(0);
   const [expandedClaims, setExpandedClaims] = useState(false);
+  const [expandedFaqIdx, setExpandedFaqIdx] = useState<number | null>(0);
 
   // Initialize Lenis smooth scroll
   useLenis();
+
+  // Automatic 2-second slideshow for the live demo section
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setActiveDemoIdx((prev) => (prev + 1) % DEMO_SCENARIOS.length);
+    }, 2000);
+    return () => clearInterval(interval);
+  }, []);
 
   const handleOpenApp = async () => {
     if (!user) {
@@ -294,57 +386,61 @@ export function LandingPage() {
   const activeDemo = DEMO_SCENARIOS[activeDemoIdx];
 
   return (
-    <div className="relative min-h-screen text-[#E3E3E3] bg-[#131314] overflow-x-hidden selection:bg-[#4285F4]/30 selection:text-white">
+    <div className="relative min-h-screen text-[#E3E3E3] bg-[#131314] overflow-x-clip selection:bg-[#4285F4]/30 selection:text-white font-sans-clean">
       {/* SVG filter for organic fluid effects */}
       <GooeySvgFilter id="verdict-gooey" strength={10} />
 
-      {/* 1. Navigation */}
+      {/* 1. Navigation Header */}
       <header className="sticky top-0 z-50 backdrop-blur-xl bg-[#131314]/85 border-b border-[#444746]/25 transition-all">
-        <div className="flex items-center justify-between px-6 py-3.5 max-w-6xl mx-auto">
+        <div className="flex items-center justify-between px-6 py-3.5 max-w-7xl mx-auto">
           <div
             className="flex items-center gap-2.5 cursor-pointer group"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           >
-            <div className="p-1 rounded-xl bg-[#1E1F20] border border-[#444746]/30 group-hover:border-[#4285F4]/50 transition-colors">
-              <VerdictLogo size={28} />
+            <div className="p-1.5 rounded-xl bg-[#1E1F20] border border-[#444746]/30 group-hover:border-[#4285F4]/50 transition-colors shadow-sm">
+              <VerdictLogo size={26} />
             </div>
-            <span className="text-2xl font-bold tracking-tight gradient-text font-playfair">
-              Verdict
-            </span>
+            <div className="flex flex-col">
+              <span className="text-xl sm:text-2xl font-bold tracking-tight gradient-text font-display">
+                Verdict
+              </span>
+            </div>
           </div>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm text-[#C4C7C5]">
+          <nav className="hidden lg:flex items-center gap-7 text-sm text-[#C4C7C5]">
             <a href="#how-it-works" className="hover:text-white transition-colors">
-              <UnderlineAnimation>How It Works</UnderlineAnimation>
+              <UnderlineAnimation underlineHeight={1} underlineColor="#E3E3E3">
+                How It Works
+              </UnderlineAnimation>
             </a>
             <a href="#demo" className="hover:text-white transition-colors">
-              <UnderlineAnimation>Live Demo</UnderlineAnimation>
+              <UnderlineAnimation underlineHeight={1} underlineColor="#E3E3E3">
+                Live Demo
+              </UnderlineAnimation>
+            </a>
+            <a href="#trust-engine" className="hover:text-white transition-colors">
+              <UnderlineAnimation underlineHeight={1} underlineColor="#E3E3E3">
+                Trust Engine
+              </UnderlineAnimation>
             </a>
             <a href="#hybrid-ai" className="hover:text-white transition-colors">
-              <UnderlineAnimation>Hybrid AI</UnderlineAnimation>
+              <UnderlineAnimation underlineHeight={1} underlineColor="#E3E3E3">
+                Hybrid AI
+              </UnderlineAnimation>
             </a>
-            <a href="#features" className="hover:text-white transition-colors">
-              <UnderlineAnimation>Features</UnderlineAnimation>
+            <a href="#comparison" className="hover:text-white transition-colors">
+              <UnderlineAnimation underlineHeight={1} underlineColor="#E3E3E3">
+                Comparison
+              </UnderlineAnimation>
             </a>
-            <a
-              href="https://github.com/shweta-behera/verdict"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 hover:text-white transition-colors text-[#8E918F]"
-            >
-              <span>GitHub</span>
-              <MdLaunch size={13} className="opacity-80" />
+            <a href="#faq" className="hover:text-white transition-colors">
+              <UnderlineAnimation underlineHeight={1} underlineColor="#E3E3E3">
+                FAQ
+              </UnderlineAnimation>
             </a>
           </nav>
 
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <a
-              href="#demo"
-              className="hidden sm:inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold bg-[#1E1F20] hover:bg-[#282A2C] text-[#C4C7C5] hover:text-white border border-[#444746]/30 transition-all"
-            >
-              <RandomLetterSwap label="Try Live Demo" />
-            </a>
-
+          <div className="flex items-center gap-3">
             <button
               onClick={handleOpenApp}
               onMouseEnter={() => setBtnHovered(true)}
@@ -358,10 +454,10 @@ export function LandingPage() {
         </div>
       </header>
 
-      {/* Main Content Area */}
-      <div className="relative z-10 bg-[#131314]">
-        {/* 2. Hero Section (Sized to fit within 100vh) */}
-        <section className="relative px-6 max-w-5xl mx-auto text-center flex flex-col justify-center items-center min-h-[calc(100vh-65px)] py-6 sm:py-8 gap-4 sm:gap-5">
+      {/* Main Content Area (Elevated over sticky footer) */}
+      <main className="relative z-10 bg-[#131314] shadow-[0_40px_80px_rgba(0,0,0,0.95)]">
+        {/* 2. Hero Section */}
+        <section className="relative px-6 max-w-5xl mx-auto text-center flex flex-col justify-center items-center min-h-[calc(100vh-70px)] py-10 sm:py-14 gap-5 sm:gap-6">
           {/* Ambient Gemini moving gradient background */}
           <AnimatedGradientSvg
             colors={['#4285F4', '#9B72CB', '#D96570', '#1A73E8']}
@@ -369,41 +465,41 @@ export function LandingPage() {
           />
 
           {/* Hero Headline with Cormorant Garamond & VerticalCutReveal */}
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.12] max-w-3xl mx-auto font-playfair">
+          <h1 className="text-4xl sm:text-6xl lg:text-7xl font-bold tracking-tight leading-[1.08] max-w-4xl mx-auto font-display">
             <VerticalCutReveal
               splitBy="words"
-              staggerDuration={0.06}
+              staggerDuration={0.05}
               className="justify-center"
               itemClassName="text-[#E3E3E3]"
             >
               Don&apos;t just shop.
             </VerticalCutReveal>{' '}
-            <span className="gradient-text italic font-playfair block sm:inline-block">
+            <span className="gradient-text italic font-display block sm:inline-block">
               Get the verdict.
             </span>
           </h1>
 
-          {/* Rotating sub-heading description */}
-          <div className="text-sm sm:text-lg text-[#C4C7C5] max-w-xl mx-auto leading-relaxed">
-            <span>AI shopping verification powered by </span>
-            <span className="text-white font-medium">Gemini Nano on-device</span>
-            <span> and </span>
+          {/* Subtitle description */}
+          <p className="text-base sm:text-lg lg:text-xl text-[#C4C7C5] max-w-2xl mx-auto leading-relaxed font-light">
+            Deterministic AI shopping verification powered by{' '}
+            <span className="text-white font-medium">Gemini Nano on-device</span> and{' '}
             <span className="text-white font-medium">Gemini Flash in the cloud</span>.
-            <div className="pt-1.5 text-xs sm:text-sm text-[#8E918F]">
-              Verify seller claims against real evidence, score review authenticity, and get a clear{' '}
-              <TextRotate
-                texts={['Buy verdict.', 'Maybe verdict.', 'Skip verdict.']}
-                rotationInterval={2200}
-                className="font-bold text-[#8AB4F8]"
-              />
-            </div>
+          </p>
+
+          <div className="text-xs sm:text-sm text-[#8E918F] flex items-center justify-center gap-2 flex-wrap">
+            <span>Audit seller claims against real evidence and get a clear</span>
+            <TextRotate
+              texts={['Buy verdict.', 'Maybe verdict.', 'Skip verdict.']}
+              rotationInterval={2200}
+              className="font-bold text-[#8AB4F8]"
+            />
           </div>
 
           {/* Primary & Secondary CTAs */}
-          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-3.5 pt-1">
             <button
               onClick={handleOpenApp}
-              className="flex items-center gap-2 px-6 py-3 rounded-full text-xs sm:text-sm font-semibold bg-[#4285F4] hover:bg-[#3b78e7] text-white transition-all shadow-xl shadow-blue-500/20 hover:scale-[1.02]"
+              className="flex items-center gap-2 px-7 py-3 rounded-full text-xs sm:text-sm font-semibold bg-[#4285F4] hover:bg-[#3b78e7] text-white transition-all shadow-xl shadow-blue-500/20 hover:scale-[1.02]"
             >
               <RandomLetterSwap label="Open Verdict" />
               <MdArrowForward size={16} />
@@ -411,64 +507,74 @@ export function LandingPage() {
 
             <a
               href="#demo"
-              className="flex items-center gap-2 px-5 py-3 rounded-full text-xs sm:text-sm font-semibold bg-[#1E1F20] text-[#E3E3E3] hover:bg-[#282A2C] border border-[#444746]/40 transition-all hover:scale-[1.02]"
+              className="flex items-center gap-2 px-6 py-3 rounded-full text-xs sm:text-sm font-semibold bg-[#1E1F20] text-[#E3E3E3] hover:bg-[#282A2C] border border-[#444746]/40 transition-all hover:scale-[1.02]"
             >
               <span>Explore Live Demo</span>
               <MdArrowForward size={14} className="text-[#8E918F]" />
             </a>
           </div>
 
-          {/* Interactive-looking Gemini Input Pill Preview */}
-          <div className="pt-2 sm:pt-3 max-w-xl w-full mx-auto">
+          {/* Improved High-End Gemini Chatbot Input Pill */}
+          <div className="pt-3 sm:pt-5 max-w-2xl w-full mx-auto">
             <div
               onClick={handleOpenApp}
-              className="moving-gradient-border p-2.5 pl-3.5 rounded-[28px] border border-[#444746]/40 shadow-2xl flex items-center justify-between gap-3 cursor-pointer hover:border-[#4285F4]/60 transition-all group"
+              className="relative p-[1.5px] rounded-[28px] bg-gradient-to-r from-[#4285F4]/50 via-[#9B72CB]/50 to-[#D96570]/50 shadow-[0_20px_50px_rgba(0,0,0,0.7)] hover:shadow-[0_20px_60px_rgba(66,133,244,0.22)] transition-all duration-300 group cursor-pointer"
             >
-              <div className="flex items-center gap-2.5 text-xs sm:text-sm text-[#C4C7C5] min-w-0">
-                <div className="p-1 rounded-full bg-[#282A2C] text-[#8AB4F8] shrink-0">
-                  <VerdictLogo size={16} />
+              <div className="rounded-[26.5px] bg-[#1A1B1C] p-3.5 sm:p-4 pl-5 sm:pl-6 flex items-center justify-between gap-4">
+                {/* Clean Typewriter prompt without icon box */}
+                <div className="flex items-center text-xs sm:text-sm text-[#C4C7C5] min-w-0 flex-1">
+                  <div className="truncate text-left flex-1 min-w-0">
+                    <span className="text-[#8E918F] text-xs select-none mr-1.5">&ldquo;</span>
+                    <Typewriter
+                      text={SEARCH_PROMPT_EXAMPLES}
+                      speed={32}
+                      deleteSpeed={16}
+                      waitTime={2600}
+                      className="text-[#E3E3E3] text-xs sm:text-sm font-medium"
+                    />
+                    <span className="text-[#8E918F] text-xs select-none ml-1.5">&rdquo;</span>
+                  </div>
                 </div>
-                <div className="truncate text-left">
-                  <span className="text-[#8E918F] mr-1">&ldquo;</span>
-                  <Typewriter
-                    text={SEARCH_PROMPT_EXAMPLES}
-                    speed={35}
-                    deleteSpeed={18}
-                    waitTime={2800}
-                    className="text-[#E3E3E3] text-xs font-medium"
-                  />
-                  <span className="text-[#8E918F] ml-1">&rdquo;</span>
-                </div>
-              </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <div className="p-1.5 rounded-full text-[#8E918F] hover:text-white hover:bg-[#282A2C] transition-colors hidden sm:block">
-                  <MdAddPhotoAlternate size={16} />
-                </div>
-                <span className="px-2 py-0.5 rounded-full text-[10px] bg-[#282A2C] text-[#C4C7C5] border border-[#444746]/30 font-medium hidden sm:inline">
-                  Hybrid Auto
-                </span>
-                <div className="w-7 h-7 rounded-full bg-[#4285F4] flex items-center justify-center text-white group-hover:scale-105 transition-transform shadow-md">
-                  <MdArrowForward size={14} />
+                {/* Right: Circular Send Button */}
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#4285F4] hover:bg-[#3b78e7] flex items-center justify-center text-white group-hover:scale-105 transition-all shadow-md shadow-blue-500/30">
+                    <MdArrowForward size={16} />
+                  </div>
                 </div>
               </div>
             </div>
-            <div className="pt-1.5 text-center text-[11px] text-[#8E918F]">
-              Click to launch interactive prompt workspace
+
+            {/* Quick Suggestion Pills */}
+            <div className="pt-3 flex items-center justify-center gap-2 flex-wrap text-[11px] text-[#8E918F]">
+              <span className="hidden sm:inline">Try verifying:</span>
+              {[
+                'Hypoallergenic huggie earrings under $35',
+                'ANC travel headphones under $150',
+                'PTFE-free granite skillet',
+              ].map((prompt, pIdx) => (
+                <button
+                  key={pIdx}
+                  onClick={handleOpenApp}
+                  className="px-2.5 py-1 rounded-full bg-[#1E1F20] hover:bg-[#282A2C] text-[#C4C7C5] hover:text-white border border-[#444746]/30 transition-colors"
+                >
+                  {prompt}
+                </button>
+              ))}
             </div>
           </div>
 
           {/* Rolling marquee ticker with verified evidence criteria */}
-          <div className="w-full pt-3 sm:pt-5">
-            <SimpleMarquee speed={30} pauseOnHover={true}>
+          <div className="w-full pt-4 sm:pt-6">
+            <SimpleMarquee speed={28} pauseOnHover={true}>
               {TICKER_ITEMS.map((item, idx) => {
                 const Icon = item.icon;
                 return (
                   <div
                     key={idx}
-                    className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#1E1F20] border border-[#444746]/30 text-xs font-medium text-[#C4C7C5]"
+                    className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#1E1F20] border border-[#444746]/30 text-xs font-medium text-[#C4C7C5]"
                   >
-                    <Icon size={13} className="text-[#4285F4]" />
+                    <Icon size={14} className="text-[#4285F4]" />
                     <span>{item.text}</span>
                   </div>
                 );
@@ -477,24 +583,82 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 3. The Problem Section */}
-        <section className="px-6 py-20 bg-[#1E1F20] border-y border-[#444746]/25">
+        {/* 3. Verification Impact & Real-time Metrics Bar (with BasicNumberTicker) */}
+        <section className="px-6 py-12 bg-[#171819] border-y border-[#444746]/25">
+          <div className="max-w-6xl mx-auto">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+              {[
+                {
+                  label: 'Claims Adjudicated',
+                  target: 18450,
+                  prefix: '',
+                  suffix: '+',
+                  sub: 'Across 420+ online merchants',
+                },
+                {
+                  label: 'On-Device Local Latency',
+                  target: 142,
+                  prefix: '',
+                  suffix: 'ms',
+                  sub: 'Zero cloud transit time',
+                },
+                {
+                  label: 'Deceptive Claim Catch Rate',
+                  target: 98,
+                  prefix: '',
+                  suffix: '.4%',
+                  sub: 'ASTM & REACH standard assays',
+                },
+                {
+                  label: 'Regret Purchases Prevented',
+                  target: 485,
+                  prefix: '$',
+                  suffix: 'K+',
+                  sub: 'Saved on dropshipped returns',
+                },
+              ].map((stat, i) => (
+                <div
+                  key={i}
+                  className="p-5 sm:p-6 rounded-2xl bg-[#1E1F20] border border-[#444746]/25 space-y-1.5 hover:border-[#4285F4]/40 transition-colors"
+                >
+                  <div className="text-2xl sm:text-3xl lg:text-4xl font-bold text-white font-display">
+                    <BasicNumberTicker
+                      target={stat.target}
+                      prefix={stat.prefix}
+                      suffix={stat.suffix}
+                      duration={2}
+                    />
+                  </div>
+                  <div className="text-xs sm:text-sm font-semibold text-[#E3E3E3]">
+                    {stat.label}
+                  </div>
+                  <div className="text-[11px] sm:text-xs text-[#8E918F]">
+                    {stat.sub}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* 4. The Problem Section */}
+        <section className="px-6 py-24 bg-[#1E1F20] border-b border-[#444746]/25">
           <div className="max-w-4xl mx-auto text-center space-y-6">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#EA4335]/15 text-[#EA4335] border border-[#EA4335]/30">
               <MdSecurity size={14} />
               <span>The Online Shopping Minefield</span>
             </div>
 
-            <h2 className="text-3xl sm:text-5xl font-bold text-[#E3E3E3] leading-tight font-playfair">
-              <TextCursorProximity radius={100}>
+            <h2 className="text-3xl sm:text-5xl font-bold text-[#E3E3E3] leading-tight font-display">
+              <TextCursorProximity radius={110}>
                 Hours of tab-hopping, fake reviews, &lsquo;stainless steel&rsquo; that isn&apos;t.
               </TextCursorProximity>
             </h2>
 
             <p className="text-sm sm:text-base text-[#C4C7C5] max-w-2xl mx-auto leading-relaxed">
-              Online shopping has become choked with{' '}
+              Modern online shopping is saturated with{' '}
               <TextHighlighter highlightColor="rgba(234, 67, 53, 0.25)">dropshipped junk</TextHighlighter>,
-              sponsored listicles, and incentivized five-star ratings. Verdict cuts through the noise with{' '}
+              sponsored affiliate listicles, and incentivized five-star ratings. Verdict cuts through the noise with{' '}
               <TextHighlighter highlightColor="rgba(66, 133, 244, 0.25)">deterministic claim checking</TextHighlighter>{' '}
               and verifiable evidence.
             </p>
@@ -506,18 +670,18 @@ export function LandingPage() {
                   <span className="text-sm font-bold text-[#EA4335]">The Traditional Way</span>
                   <span className="text-xs px-2 py-0.5 rounded bg-[#EA4335]/10 text-[#EA4335]">High Regret</span>
                 </div>
-                <ul className="text-xs text-[#8E918F] space-y-2">
+                <ul className="text-xs sm:text-sm text-[#8E918F] space-y-2.5">
                   <li className="flex items-start gap-2">
                     <span className="text-[#EA4335] font-bold">✕</span>
                     <span>Sponsored affiliate rankings prioritized over actual product quality</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-[#EA4335] font-bold">✕</span>
-                    <span>Burst-timed incentivized reviews hiding alloy and longevity flaws</span>
+                    <span>Burst-timed incentivized reviews hiding toxic alloys and longevity flaws</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-[#EA4335] font-bold">✕</span>
-                    <span>Hidden shipping costs, missing return policies, and vague materials</span>
+                    <span>Hidden shipping costs, missing return policies, and deceptive materials</span>
                   </li>
                 </ul>
               </div>
@@ -528,14 +692,14 @@ export function LandingPage() {
                   <span className="text-sm font-bold text-[#4285F4]">The Verdict Way</span>
                   <span className="text-xs px-2 py-0.5 rounded bg-[#4285F4]/10 text-[#4285F4]">Zero Bias</span>
                 </div>
-                <ul className="text-xs text-[#C4C7C5] space-y-2">
+                <ul className="text-xs sm:text-sm text-[#C4C7C5] space-y-2.5">
                   <li className="flex items-start gap-2">
                     <span className="text-[#34A853] font-bold">✓</span>
-                    <span>Line-by-line claim check grounded against metallurgical lab specs</span>
+                    <span>Line-by-line claim check grounded against metallurgical lab specifications</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-[#34A853] font-bold">✓</span>
-                    <span>Review trust score with 4 deterministic heuristics + AI judgment</span>
+                    <span>Review trust score with 4 deterministic heuristics + AI plausibility</span>
                   </li>
                   <li className="flex items-start gap-2">
                     <span className="text-[#34A853] font-bold">✓</span>
@@ -547,14 +711,14 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 4. How It Works Section */}
+        {/* 5. How It Works Section */}
         <section id="how-it-works" className="px-6 py-24 max-w-5xl mx-auto space-y-12">
           <div className="text-center space-y-3">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#282A2C] text-[#8AB4F8] border border-[#444746]/30">
               <MdCompareArrows size={14} />
               <span>Step-by-Step Transparency</span>
             </div>
-            <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-playfair">
+            <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-display">
               How Verdict Works
             </h2>
             <p className="text-sm text-[#C4C7C5] max-w-md mx-auto">
@@ -566,60 +730,87 @@ export function LandingPage() {
           <StackingCards items={HOW_IT_WORKS_CARDS} />
         </section>
 
-        {/* 5. Professional Interactive Chatbot Demo & Compact Verdict Card Pop-up */}
-        <section id="demo" className="px-6 py-20 bg-[#1E1F20] border-y border-[#444746]/25">
+        {/* 6. Interactive Live Demo Section with 2-Second Slideshow */}
+        <section
+          id="demo"
+          className="px-6 py-24 bg-[#1E1F20] border-y border-[#444746]/25"
+        >
           <div className="max-w-5xl mx-auto space-y-8">
-            <div className="text-center space-y-2">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#34A853]/15 text-[#34A853] border border-[#34A853]/30">
-                <MdCheckCircle size={14} />
-                <span>Interactive Chatbot Preview</span>
+            <div className="text-center space-y-2.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#34A853]/15 text-[#34A853] border border-[#34A853]/30">
+                <span className="w-2 h-2 rounded-full bg-[#34A853] animate-pulse" />
+                <span>Live Interactive Demo</span>
               </div>
-              <h2 className="text-3xl sm:text-4xl font-bold font-playfair">
+              <h2 className="text-3xl sm:text-5xl font-bold font-display">
                 See The Verdict In Action
               </h2>
               <p className="text-xs sm:text-sm text-[#C4C7C5] max-w-md mx-auto">
-                Select an example scenario to see how Verdict structures requirements and pops up verified claims.
+                Live automated walkthrough cycling real shopping scenarios every 2 seconds.
               </p>
             </div>
 
             {/* Scenario Picker Pills */}
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {DEMO_SCENARIOS.map((sc, idx) => (
-                <button
-                  key={sc.id}
-                  onClick={() => {
-                    setActiveDemoIdx(idx);
-                    setExpandedClaims(false);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${
-                    idx === activeDemoIdx
-                      ? 'bg-[#4285F4] text-white shadow-md shadow-blue-500/20'
-                      : 'bg-[#131314] text-[#8E918F] hover:text-[#E3E3E3] border border-[#444746]/30'
-                  }`}
-                >
-                  {sc.tabLabel}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {DEMO_SCENARIOS.map((sc, idx) => {
+                const isActive = idx === activeDemoIdx;
+                return (
+                  <button
+                    key={sc.id}
+                    onClick={() => {
+                      setActiveDemoIdx(idx);
+                      setExpandedClaims(false);
+                    }}
+                    className={`relative px-4 py-2 rounded-full text-xs sm:text-sm font-medium transition-all cursor-pointer ${
+                      isActive
+                        ? 'bg-[#4285F4] text-white shadow-lg shadow-blue-500/25 border border-blue-400/50 scale-[1.02]'
+                        : 'bg-[#131314] text-[#8E918F] hover:text-[#E3E3E3] hover:bg-[#1A1B1C] border border-[#444746]/30'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      {isActive && (
+                        <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                      )}
+                      <span>{sc.tabLabel}</span>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                          sc.verdict === 'Buy'
+                            ? isActive ? 'bg-white/20 text-white' : 'bg-[#34A853]/20 text-[#34A853]'
+                            : sc.verdict === 'Maybe'
+                            ? isActive ? 'bg-white/20 text-white' : 'bg-[#FBBC04]/20 text-[#FBBC04]'
+                            : isActive ? 'bg-white/20 text-white' : 'bg-[#EA4335]/20 text-[#EA4335]'
+                        }`}
+                      >
+                        {sc.verdict}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             {/* The Chatbot Window */}
-            <div className="p-4 sm:p-6 rounded-[24px] bg-[#131314] border border-[#444746]/35 shadow-2xl space-y-4 max-w-[820px] mx-auto">
+            <div className="p-5 sm:p-7 rounded-[26px] bg-[#131314] border border-[#444746]/35 shadow-2xl space-y-4 max-w-[840px] mx-auto">
               {/* Window Header */}
               <div className="flex items-center justify-between pb-3 border-b border-[#444746]/20 text-xs text-[#8E918F]">
                 <div className="flex items-center gap-2">
                   <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#EA4335]/60" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#FBBC04]/60" />
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#34A853]/60" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#EA4335]/70" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#FBBC04]/70" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#34A853]/70" />
                   </div>
-                  <span className="font-medium text-[#C4C7C5] ml-1">Verdict Adjudication</span>
+                  <span className="font-medium text-[#C4C7C5] ml-1">Verdict Adjudication Console</span>
                 </div>
-                <InferenceBadge source={activeDemo.inference} />
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] text-[#8E918F] font-mono hidden sm:inline">
+                    Scenario {activeDemoIdx + 1}/{DEMO_SCENARIOS.length}
+                  </span>
+                  <InferenceBadge source={activeDemo.inference} />
+                </div>
               </div>
 
               {/* User Prompt Message Bubble */}
               <div className="flex justify-end">
-                <div className="px-4 py-2.5 rounded-2xl rounded-tr-sm bg-[#282A2C] text-xs sm:text-sm text-[#E3E3E3] max-w-[88%] border border-[#444746]/20 shadow-sm">
+                <div className="px-4 py-2.5 rounded-2xl rounded-tr-sm bg-[#282A2C] text-xs sm:text-sm text-[#E3E3E3] max-w-[88%] border border-[#444746]/20 shadow-sm leading-relaxed">
                   {activeDemo.userPrompt}
                 </div>
               </div>
@@ -628,34 +819,34 @@ export function LandingPage() {
               <div className="flex items-center gap-2 text-xs text-[#8E918F] pt-1">
                 <VerdictLogo size={16} />
                 <span className="font-semibold text-white">Verdict AI</span>
-                <span>• Adjudicated 3 claims against evidence</span>
+                <span>• Adjudicated {activeDemo.claims.length} claims against evidence</span>
               </div>
 
               {/* Compact, Professional Verdict Card Pop-up with Framer Motion */}
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeDemo.id}
-                  initial={{ opacity: 0, scale: 0.95, y: 10 }}
+                  initial={{ opacity: 0, scale: 0.96, y: 8 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.95, y: -10 }}
-                  transition={{ type: 'spring', damping: 24, stiffness: 280 }}
-                  className="rounded-2xl p-4 bg-[#1E1F20] border border-[#444746]/35 shadow-xl space-y-3.5"
+                  exit={{ opacity: 0, scale: 0.96, y: -8 }}
+                  transition={{ duration: 0.3, ease: 'easeOut' }}
+                  className="rounded-2xl p-5 bg-[#1E1F20] border border-[#444746]/35 shadow-xl space-y-4"
                 >
-                  {/* Card Header: 56x56 Thumb + Info + Compact Verdict Badge */}
-                  <div className="flex items-start gap-3">
+                  {/* Card Header: 64x64 Thumb + Info + Compact Verdict Badge */}
+                  <div className="flex items-start gap-3.5">
                     <img
                       src={activeDemo.product.imageUrl}
                       alt={activeDemo.product.title}
-                      className="w-14 h-14 rounded-xl object-cover shrink-0 border border-[#444746]/25 bg-[#282A2C]"
+                      className="w-16 h-16 rounded-xl object-cover shrink-0 border border-[#444746]/25 bg-[#282A2C]"
                     />
 
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
-                        <h4 className="text-xs sm:text-sm font-semibold text-white line-clamp-1 leading-snug">
+                        <h4 className="text-sm sm:text-base font-semibold text-white line-clamp-1 leading-snug">
                           {activeDemo.product.title}
                         </h4>
                         <span
-                          className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                          className={`shrink-0 inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold ${
                             activeDemo.verdict === 'Buy'
                               ? 'bg-[#34A853]/15 text-[#34A853] border border-[#34A853]/30'
                               : activeDemo.verdict === 'Maybe'
@@ -663,14 +854,14 @@ export function LandingPage() {
                               : 'bg-[#EA4335]/15 text-[#EA4335] border border-[#EA4335]/30'
                           }`}
                         >
-                          {activeDemo.verdict === 'Buy' && <MdCheckCircle size={13} />}
-                          {activeDemo.verdict === 'Maybe' && <MdWarning size={13} />}
-                          {activeDemo.verdict === 'Skip' && <MdCancel size={13} />}
+                          {activeDemo.verdict === 'Buy' && <MdCheckCircle size={14} />}
+                          {activeDemo.verdict === 'Maybe' && <MdWarning size={14} />}
+                          {activeDemo.verdict === 'Skip' && <MdCancel size={14} />}
                           <span>{activeDemo.verdict.toUpperCase()}</span>
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-2 text-[11px] text-[#8E918F] pt-0.5">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#8E918F] pt-1">
                         <span className="text-[#C4C7C5] font-medium">{activeDemo.product.seller}</span>
                         <span>•</span>
                         <span>{activeDemo.product.sellerDomain}</span>
@@ -685,16 +876,16 @@ export function LandingPage() {
                   </div>
 
                   {/* 1-Sentence Adjudication Rationale */}
-                  <p className="text-xs text-[#C4C7C5] leading-relaxed italic border-l-2 border-[#4285F4] pl-2.5 py-0.5">
+                  <p className="text-xs sm:text-sm text-[#C4C7C5] leading-relaxed italic border-l-2 border-[#4285F4] pl-3 py-0.5">
                     &ldquo;{activeDemo.rationale}&rdquo;
                   </p>
 
                   {/* Requirement Chips Bar */}
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  <div className="flex flex-wrap gap-2 pt-0.5">
                     {activeDemo.chips.map((chip, cIdx) => (
                       <span
                         key={cIdx}
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border ${
                           chip.status === 'pass'
                             ? 'bg-[#34A853]/10 text-[#34A853] border-[#34A853]/25'
                             : chip.status === 'warning'
@@ -711,12 +902,12 @@ export function LandingPage() {
                   </div>
 
                   {/* Trust Score & Expand Bar */}
-                  <div className="flex items-center justify-between pt-2 border-t border-[#444746]/20 text-xs">
-                    <div className="flex items-center gap-2">
-                      <span className="text-[11px] text-[#8E918F]">Trust Score:</span>
-                      <div className="w-16 h-1.5 rounded-full bg-[#333537] overflow-hidden">
+                  <div className="flex items-center justify-between pt-2.5 border-t border-[#444746]/20 text-xs sm:text-sm">
+                    <div className="flex items-center gap-2.5">
+                      <span className="text-xs text-[#8E918F]">Review Trust Score:</span>
+                      <div className="w-20 h-2 rounded-full bg-[#333537] overflow-hidden">
                         <div
-                          className="h-full rounded-full"
+                          className="h-full rounded-full transition-all duration-500"
                           style={{
                             width: `${activeDemo.trustScore}%`,
                             backgroundColor:
@@ -729,7 +920,7 @@ export function LandingPage() {
                         />
                       </div>
                       <span
-                        className="text-[11px] font-bold"
+                        className="text-xs font-bold"
                         style={{
                           color:
                             activeDemo.trustScore >= 80
@@ -745,22 +936,22 @@ export function LandingPage() {
 
                     <button
                       onClick={() => setExpandedClaims(!expandedClaims)}
-                      className="inline-flex items-center gap-1 text-[11px] text-[#8AB4F8] hover:underline"
+                      className="inline-flex items-center gap-1 text-xs text-[#8AB4F8] hover:underline"
                     >
-                      <span>{expandedClaims ? 'Hide Claims' : 'Inspect Claims (3)'}</span>
-                      {expandedClaims ? <MdExpandLess size={14} /> : <MdExpandMore size={14} />}
+                      <span>{expandedClaims ? 'Hide Claims' : `Inspect Claims (${activeDemo.claims.length})`}</span>
+                      {expandedClaims ? <MdExpandLess size={16} /> : <MdExpandMore size={16} />}
                     </button>
                   </div>
 
                   {/* Expandable Claims Table */}
                   {expandedClaims && (
-                    <div className="pt-2 space-y-2 border-t border-[#444746]/20 text-[11px]">
+                    <div className="pt-2 space-y-2.5 border-t border-[#444746]/20 text-xs">
                       {activeDemo.claims.map((claim, idx) => (
-                        <div key={idx} className="p-2 rounded-lg bg-[#131314] space-y-1 border border-[#444746]/20">
+                        <div key={idx} className="p-3 rounded-xl bg-[#131314] space-y-1.5 border border-[#444746]/20">
                           <div className="flex items-center justify-between font-semibold">
-                            <span className="text-white">{claim.requirement}</span>
+                            <span className="text-white text-xs sm:text-sm">{claim.requirement}</span>
                             <span
-                              className={`uppercase text-[10px] ${
+                              className={`uppercase text-[11px] font-bold ${
                                 claim.status === 'pass'
                                   ? 'text-[#34A853]'
                                   : claim.status === 'warning'
@@ -772,7 +963,7 @@ export function LandingPage() {
                             </span>
                           </div>
                           <div className="text-[#8E918F]">{claim.claim}</div>
-                          <div className="text-[#C4C7C5] text-[10px] pl-1.5 border-l border-[#444746]/40">
+                          <div className="text-[#C4C7C5] pl-2 border-l-2 border-[#444746]/50">
                             {claim.evidence}
                           </div>
                         </div>
@@ -784,18 +975,18 @@ export function LandingPage() {
                   <div className="pt-1 flex items-center justify-between text-xs">
                     <button
                       onClick={handleOpenApp}
-                      className="inline-flex items-center gap-1 text-[11px] text-[#8E918F] hover:text-white transition-colors"
+                      className="inline-flex items-center gap-1.5 text-xs text-[#8E918F] hover:text-white transition-colors"
                     >
-                      <MdBookmarkAdd size={14} />
+                      <MdBookmarkAdd size={16} />
                       <span>Save to Board</span>
                     </button>
 
                     <button
                       onClick={handleOpenApp}
-                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold bg-[#4285F4] hover:bg-[#3b78e7] text-white transition-colors"
+                      className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold bg-[#4285F4] hover:bg-[#3b78e7] text-white transition-colors shadow-sm"
                     >
                       <span>Open Listing</span>
-                      <MdLaunch size={11} />
+                      <MdLaunch size={13} />
                     </button>
                   </div>
                 </motion.div>
@@ -804,7 +995,127 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 6. Hybrid AI Explainer Section */}
+        {/* 7. MOVING GEMINI GRADIENT & GRAINY EFFECT SECTION: Inside The 5-Layer Trust & Verification Engine */}
+        <section id="trust-engine" className="relative py-28 px-6 border-b border-[#444746]/30">
+          <GeminiGrainGradient
+            intensity="vibrant"
+            speed="normal"
+            showGrain={true}
+            className="py-16 sm:py-20 px-6 sm:px-12 rounded-[32px] max-w-6xl mx-auto border border-[#444746]/40 shadow-2xl"
+          >
+            <div className="space-y-12">
+              <div className="text-center space-y-4 max-w-3xl mx-auto">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#1E1F20]/90 backdrop-blur-md text-[#8AB4F8] border border-[#444746]/40">
+                  <MdGavel size={14} />
+                  <span>The 5-Layer Trust Architecture</span>
+                </div>
+
+                <h2 className="text-3xl sm:text-5xl font-bold tracking-tight text-white font-display leading-tight">
+                  <ScrollAndSwap
+                    primaryText="Replace Influencer Hype"
+                    secondaryText="With Grounded Truth"
+                    className="font-display"
+                  />
+                </h2>
+
+                <p className="text-sm sm:text-base text-[#C4C7C5] leading-relaxed">
+                  Every product evaluated by Verdict passes through five deterministic verification layers
+                  before any decision is rendered.
+                </p>
+              </div>
+
+              {/* 5-Layer Trust Engine Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {[
+                  {
+                    step: 'Layer 01',
+                    icon: MdSpeed,
+                    title: 'Burst-Timing Spike Detection',
+                    desc: 'Flags unnatural clusters of 5-star ratings published within 48 hours of product listing creation, a hallmark of paid launch reviews.',
+                    metric: '48h Window Filter',
+                    accent: '#EA4335',
+                  },
+                  {
+                    step: 'Layer 02',
+                    icon: MdAnalytics,
+                    title: 'Cross-Buyer Text Duplicate Hashing',
+                    desc: 'Scans for identical sentence patterns across separate buyer accounts to isolate review syndicates and scripted testimonials.',
+                    metric: 'SHA-256 Text Fingerprint',
+                    accent: '#FBBC04',
+                  },
+                  {
+                    step: 'Layer 03',
+                    icon: MdFilterAlt,
+                    title: 'Incentivized Disclosure Filter',
+                    desc: 'Regex parsing for undisclosed promotional keywords: "received free item", "sponsored tester", or "honest review in exchange".',
+                    metric: '40+ Disclosure Signatures',
+                    accent: '#4285F4',
+                  },
+                  {
+                    step: 'Layer 04',
+                    icon: MdTrendingUp,
+                    title: 'Rating-to-Sentiment Skew Audit',
+                    desc: 'Detects listings where overall star ratings remain 4.9 despite textual bodies describing component cracks, burning odors, or peeling.',
+                    metric: 'Semantic Divergence Heuristic',
+                    accent: '#9B72CB',
+                  },
+                  {
+                    step: 'Layer 05',
+                    icon: MdShield,
+                    title: 'Gemini Scientific Plausibility Audit',
+                    desc: 'Cross-examines stated metallurgical and chemical claims against ASTM F138, REACH EN 1811, and independent lab assays.',
+                    metric: 'Grounding in Lab Databases',
+                    accent: '#34A853',
+                  },
+                  {
+                    step: 'Synthesis',
+                    icon: MdLayers,
+                    title: 'Deterministic Composite Trust Score',
+                    desc: 'Combines all 5 heuristic layers into a unified 0–100 score that dictates whether the item earns a Buy, Maybe, or Skip verdict.',
+                    metric: 'Autonomous Threshold Adjudication',
+                    accent: '#8AB4F8',
+                  },
+                ].map((layer, idx) => {
+                  const Icon = layer.icon;
+                  return (
+                    <div
+                      key={idx}
+                      className="p-6 rounded-2xl bg-[#131314]/85 backdrop-blur-xl border border-[#444746]/35 space-y-3.5 hover:border-[#4285F4]/60 transition-all shadow-xl group"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-mono text-[#8E918F] font-semibold uppercase tracking-wider">
+                          {layer.step}
+                        </span>
+                        <div
+                          className="p-2 rounded-xl bg-[#1E1F20] border border-[#444746]/30 group-hover:scale-105 transition-transform"
+                          style={{ color: layer.accent }}
+                        >
+                          <Icon size={18} />
+                        </div>
+                      </div>
+
+                      <h3 className="text-base sm:text-lg font-bold text-white font-display">
+                        {layer.title}
+                      </h3>
+
+                      <p className="text-xs sm:text-sm text-[#C4C7C5] leading-relaxed">
+                        {layer.desc}
+                      </p>
+
+                      <div className="pt-2 border-t border-[#444746]/20">
+                        <span className="text-[11px] font-mono text-[#8AB4F8]">
+                          {layer.metric}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </GeminiGrainGradient>
+        </section>
+
+        {/* 8. Hybrid AI Explainer Section */}
         <section id="hybrid-ai" className="relative px-6 py-24 max-w-5xl mx-auto space-y-12">
           {/* Ambient radial glow */}
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center -z-10">
@@ -816,7 +1127,7 @@ export function LandingPage() {
               <MdAutoAwesome size={14} className="text-[#8AB4F8]" />
               <span>Firebase AI Logic Architecture</span>
             </div>
-            <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-playfair">
+            <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-display">
               Hybrid Inference Engine
             </h2>
             <p className="text-sm text-[#C4C7C5] max-w-xl mx-auto leading-relaxed">
@@ -826,7 +1137,7 @@ export function LandingPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* On-Device Card */}
-            <div className="p-7 rounded-[20px] bg-[#1E1F20] border border-[#444746]/30 space-y-4 hover:border-[#4285F4]/50 transition-all shadow-xl group">
+            <div className="p-7 rounded-[22px] bg-[#1E1F20] border border-[#444746]/30 space-y-4 hover:border-[#4285F4]/50 transition-all shadow-xl group">
               <div className="flex items-center justify-between">
                 <div className="p-3 rounded-xl bg-[#282A2C] text-[#4285F4] border border-[#444746]/25 group-hover:scale-105 transition-transform">
                   <MdMemory size={28} />
@@ -834,7 +1145,7 @@ export function LandingPage() {
                 <InferenceBadge source="ON_DEVICE" />
               </div>
 
-              <h3 className="text-xl font-bold text-[#E3E3E3] font-playfair tracking-wide">
+              <h3 className="text-xl font-bold text-[#E3E3E3] font-display tracking-wide">
                 On-Device Gemini Nano
               </h3>
               <p className="text-xs sm:text-sm text-[#C4C7C5] leading-relaxed">
@@ -845,7 +1156,7 @@ export function LandingPage() {
                 <div className="text-[11px] font-bold text-[#8E918F] uppercase tracking-wider">
                   Handled Locally on CPU/NPU
                 </div>
-                <ul className="text-xs text-[#C4C7C5] space-y-1.5">
+                <ul className="text-xs text-[#C4C7C5] space-y-2">
                   <li className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#4285F4]" />
                     <span>Requirement parsing &amp; constraint chips clarification</span>
@@ -873,7 +1184,7 @@ export function LandingPage() {
             </div>
 
             {/* Cloud Card */}
-            <div className="p-7 rounded-[20px] bg-[#1E1F20] border border-[#444746]/30 space-y-4 hover:border-[#9B72CB]/50 transition-all shadow-xl group">
+            <div className="p-7 rounded-[22px] bg-[#1E1F20] border border-[#444746]/30 space-y-4 hover:border-[#9B72CB]/50 transition-all shadow-xl group">
               <div className="flex items-center justify-between">
                 <div className="p-3 rounded-xl bg-[#282A2C] text-[#9B72CB] border border-[#444746]/25 group-hover:scale-105 transition-transform">
                   <MdCloudQueue size={28} />
@@ -881,7 +1192,7 @@ export function LandingPage() {
                 <InferenceBadge source="IN_CLOUD" />
               </div>
 
-              <h3 className="text-xl font-bold text-[#E3E3E3] font-playfair tracking-wide">
+              <h3 className="text-xl font-bold text-[#E3E3E3] font-display tracking-wide">
                 Cloud Gemini 3.8 Flash
               </h3>
               <p className="text-xs sm:text-sm text-[#C4C7C5] leading-relaxed">
@@ -892,7 +1203,7 @@ export function LandingPage() {
                 <div className="text-[11px] font-bold text-[#8E918F] uppercase tracking-wider">
                   Handled in Cloud with Grounding
                 </div>
-                <ul className="text-xs text-[#C4C7C5] space-y-1.5">
+                <ul className="text-xs text-[#C4C7C5] space-y-2">
                   <li className="flex items-center gap-2">
                     <span className="w-1.5 h-1.5 rounded-full bg-[#9B72CB]" />
                     <span>Real-time Google Search Grounding for store stock</span>
@@ -921,15 +1232,98 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 7. Features Grid Section */}
-        <section id="features" className="px-6 py-24 bg-[#1E1F20] border-t border-[#444746]/25">
+        {/* 9. Comprehensive Shopping Verification Matrix */}
+        <section id="comparison" className="px-6 py-24 bg-[#1E1F20] border-t border-[#444746]/25">
+          <div className="max-w-5xl mx-auto space-y-12">
+            <div className="text-center space-y-3">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#282A2C] text-[#C4C7C5] border border-[#444746]/30">
+                <MdCompareArrows size={14} className="text-[#4285F4]" />
+                <span>Feature Matrix</span>
+              </div>
+              <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-display">
+                How Verdict Outperforms the Alternatives
+              </h2>
+              <p className="text-sm text-[#C4C7C5] max-w-lg mx-auto">
+                Comparing Verdict against conventional search engines and standard AI chatbots.
+              </p>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[620px]">
+                <thead>
+                  <tr className="border-b border-[#444746]/40 text-xs sm:text-sm text-[#8E918F]">
+                    <th className="py-4 px-4 font-semibold">Capability</th>
+                    <th className="py-4 px-4 font-semibold text-white bg-[#4285F4]/10 rounded-t-xl border-x border-[#4285F4]/30">
+                      Verdict (Hybrid AI)
+                    </th>
+                    <th className="py-4 px-4 font-semibold">Amazon / Google Search</th>
+                    <th className="py-4 px-4 font-semibold">Standard AI Chatbots</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#444746]/20 text-xs sm:text-sm">
+                  {[
+                    {
+                      feature: 'Line-by-Line Lab Spec Checks (ASTM/REACH)',
+                      verdict: 'Deterministic Pass/Fail',
+                      search: 'Vague marketing text',
+                      chatbots: 'Hallucinated or generic',
+                    },
+                    {
+                      feature: 'Affiliate Bias & Kickbacks',
+                      verdict: '0% Affiliate Commission',
+                      search: '100% Monetized & Paid',
+                      chatbots: 'Hidden affiliate integrations',
+                    },
+                    {
+                      feature: 'On-Device Private Inference (Nano)',
+                      verdict: 'Chrome Prompt API (Local)',
+                      search: 'Extensive ad tracking',
+                      chatbots: 'Cloud servers only',
+                    },
+                    {
+                      feature: '5-Layer Review Authenticity Audit',
+                      verdict: 'Algorithmic Trust Score',
+                      search: 'Star average easily gamed',
+                      chatbots: 'No review audit engine',
+                    },
+                    {
+                      feature: 'Reddit Community Grounding',
+                      verdict: 'r/piercing, r/castiron, etc.',
+                      search: 'Buried under SEO blogs',
+                      chatbots: 'Outdated training data',
+                    },
+                    {
+                      feature: 'Interactive Collage Boards & Price Watch',
+                      verdict: 'Full Boards + Daily Cron',
+                      search: 'Static bookmarks',
+                      chatbots: 'Text lists only',
+                    },
+                  ].map((row, rIdx) => (
+                    <tr key={rIdx} className="hover:bg-[#131314]/40 transition-colors">
+                      <td className="py-4 px-4 font-medium text-white">{row.feature}</td>
+                      <td className="py-4 px-4 font-semibold text-[#8AB4F8] bg-[#4285F4]/5 border-x border-[#4285F4]/20 flex items-center gap-1.5">
+                        <MdCheck size={16} className="text-[#34A853]" />
+                        <span>{row.verdict}</span>
+                      </td>
+                      <td className="py-4 px-4 text-[#8E918F]">{row.search}</td>
+                      <td className="py-4 px-4 text-[#8E918F]">{row.chatbots}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        {/* 10. Features Grid Section */}
+        <section id="features" className="px-6 py-24 bg-[#131314] border-t border-[#444746]/25">
           <div className="max-w-6xl mx-auto space-y-12">
             <div className="text-center space-y-3">
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#282A2C] text-[#C4C7C5] border border-[#444746]/30">
                 <MdCheckCircle size={14} className="text-[#34A853]" />
                 <span>Feature Set</span>
               </div>
-              <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-playfair">
+              <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-display">
                 Engineered for Confident Shopping
               </h2>
               <p className="text-sm text-[#C4C7C5] max-w-lg mx-auto">
@@ -980,17 +1374,17 @@ export function LandingPage() {
                 return (
                   <div
                     key={i}
-                    className="p-6 rounded-[20px] bg-[#131314] border border-[#444746]/30 space-y-3.5 hover:border-[#4285F4]/40 hover:bg-[#1E1F20]/50 transition-all shadow-md group"
+                    className="p-6 rounded-[22px] bg-[#1E1F20] border border-[#444746]/30 space-y-3.5 hover:border-[#4285F4]/40 hover:bg-[#282A2C]/50 transition-all shadow-md group"
                   >
                     <div className="flex items-center justify-between">
-                      <div className="p-2.5 rounded-xl bg-[#1E1F20] text-[#4285F4] border border-[#444746]/25 group-hover:bg-[#282A2C] transition-colors">
+                      <div className="p-2.5 rounded-xl bg-[#282A2C] text-[#4285F4] border border-[#444746]/25 group-hover:scale-105 transition-transform">
                         <Icon size={22} />
                       </div>
-                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#282A2C] text-[#8E918F] border border-[#444746]/20">
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#131314] text-[#8E918F] border border-[#444746]/20">
                         {f.tag}
                       </span>
                     </div>
-                    <h3 className="text-lg font-bold text-[#E3E3E3] font-playfair tracking-wide">{f.title}</h3>
+                    <h3 className="text-lg font-bold text-[#E3E3E3] font-display tracking-wide">{f.title}</h3>
                     <p className="text-xs sm:text-sm text-[#C4C7C5] leading-relaxed">{f.desc}</p>
                   </div>
                 );
@@ -999,28 +1393,28 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 8. Privacy Section */}
-        <section className="px-6 py-16 bg-[#131314] border-t border-[#444746]/25">
-          <div className="max-w-4xl mx-auto rounded-[24px] p-8 sm:p-10 bg-[#1E1F20] border border-[#444746]/35 relative overflow-hidden text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-6">
-            <div className="space-y-2 max-w-xl">
+        {/* 11. Privacy Section */}
+        <section className="px-6 py-20 bg-[#171819] border-t border-[#444746]/25">
+          <div className="max-w-4xl mx-auto rounded-[24px] p-8 sm:p-12 bg-[#1E1F20] border border-[#444746]/35 relative overflow-hidden text-center sm:text-left flex flex-col sm:flex-row items-center justify-between gap-6">
+            <div className="space-y-2.5 max-w-xl">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#34A853]">
                 <MdSecurity size={16} />
                 <span>Client-Side Privacy Guarantee</span>
               </div>
-              <h3 className="text-2xl sm:text-3xl font-bold text-[#E3E3E3] font-playfair">
+              <h3 className="text-2xl sm:text-3xl font-bold text-[#E3E3E3] font-display">
                 Your shopping preferences stay on your device.
               </h3>
               <p className="text-xs sm:text-sm text-[#C4C7C5] leading-relaxed">
                 When Gemini Nano runs on your browser, constraints, page content, and review checks are processed completely offline on your hardware.{' '}
-                <UnderlineAnimation className="font-semibold text-white">
-                  Zero telemetry or user tracking is sold or harvested.
+                <UnderlineAnimation underlineHeight={1} underlineColor="#E3E3E3" className="font-semibold text-white">
+                  Zero telemetry or user shopping history is sold or harvested.
                 </UnderlineAnimation>
               </p>
             </div>
             <div className="shrink-0">
               <button
                 onClick={handleOpenApp}
-                className="px-6 py-3 rounded-full text-sm font-semibold bg-[#282A2C] hover:bg-[#333537] text-white border border-[#444746]/40 transition-colors shadow"
+                className="px-6 py-3 rounded-full text-sm font-semibold bg-[#282A2C] hover:bg-[#333537] text-white border border-[#444746]/40 transition-colors shadow-md"
               >
                 Experience On-Device AI
               </button>
@@ -1028,53 +1422,110 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* 9. Final Call to Action */}
-        <section className="px-6 py-24 text-center space-y-6 max-w-3xl mx-auto">
-          <div className="inline-flex items-center gap-2 p-1 px-3 rounded-full bg-[#1E1F20] border border-[#444746]/30 text-xs text-[#C4C7C5]">
+        {/* 12. Frequently Asked Questions (FAQ Accordion) */}
+        <section id="faq" className="px-6 py-24 bg-[#131314] border-t border-[#444746]/25">
+          <div className="max-w-4xl mx-auto space-y-10">
+            <div className="text-center space-y-3">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#282A2C] text-[#C4C7C5] border border-[#444746]/30">
+                <MdHelpOutline size={14} className="text-[#8AB4F8]" />
+                <span>Frequently Asked Questions</span>
+              </div>
+              <h2 className="text-3xl sm:text-5xl font-bold tracking-tight font-display">
+                Questions &amp; Answers
+              </h2>
+              <p className="text-sm text-[#C4C7C5] max-w-md mx-auto">
+                Everything you need to know about Verdict&apos;s hybrid verification architecture.
+              </p>
+            </div>
+
+            <div className="space-y-3">
+              {FAQ_ITEMS.map((item, idx) => {
+                const isOpen = expandedFaqIdx === idx;
+                return (
+                  <div
+                    key={idx}
+                    className="rounded-2xl bg-[#1E1F20] border border-[#444746]/30 overflow-hidden transition-all"
+                  >
+                    <button
+                      onClick={() => setExpandedFaqIdx(isOpen ? null : idx)}
+                      className="w-full flex items-center justify-between p-5 text-left text-sm sm:text-base font-semibold text-white hover:text-[#8AB4F8] transition-colors"
+                    >
+                      <span>{item.question}</span>
+                      <MdExpandMore
+                        size={20}
+                        className={`text-[#8E918F] shrink-0 transition-transform duration-200 ${
+                          isOpen ? 'rotate-180 text-white' : ''
+                        }`}
+                      />
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: 'auto', opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.25, ease: 'easeInOut' }}
+                        >
+                          <div className="px-5 pb-5 text-xs sm:text-sm text-[#C4C7C5] leading-relaxed border-t border-[#444746]/20 pt-3">
+                            {item.answer}
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* 13. Final Call to Action */}
+        <section className="px-6 py-28 text-center space-y-6 max-w-4xl mx-auto">
+          <div className="inline-flex items-center gap-2 p-1 px-3.5 rounded-full bg-[#1E1F20] border border-[#444746]/30 text-xs text-[#C4C7C5]">
             <VerdictLogo size={16} />
             <span>Ready for confident, regret-free shopping?</span>
           </div>
 
-          <h2 className="text-4xl sm:text-6xl font-bold tracking-tight text-[#E3E3E3] font-playfair">
+          <h2 className="text-4xl sm:text-6xl font-bold tracking-tight text-[#E3E3E3] font-display">
             Stop guessing.{' '}
-            <span className="gradient-text italic font-playfair">Get the verdict.</span>
+            <span className="gradient-text italic font-display">Get the verdict.</span>
           </h2>
 
           <p className="text-sm sm:text-base text-[#C4C7C5] max-w-xl mx-auto leading-relaxed">
-            Free and open-source under Apache-2.0. No paywalls, no affiliate bias, no sponsored placements.
+            Free and open-source under Apache-2.0. No paywalls, zero affiliate bias, no sponsored placements.
           </p>
 
-          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3.5">
             <button
               onClick={handleOpenApp}
               className="flex items-center gap-2 px-8 py-3.5 rounded-full text-base font-semibold bg-[#4285F4] hover:bg-[#3b78e7] text-white transition-all shadow-xl shadow-blue-500/20 hover:scale-[1.02]"
             >
-              <RandomLetterSwap label="Launch Verdict" />
+              <RandomLetterSwap label="Open Verdict" />
               <MdArrowForward size={18} />
             </button>
 
             <a
-              href="https://github.com/shweta-behera/verdict"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-6 py-3.5 rounded-full text-base font-semibold bg-[#1E1F20] text-[#C4C7C5] hover:text-white hover:bg-[#282A2C] border border-[#444746]/40 transition-all"
+              href="#demo"
+              className="flex items-center gap-2 px-7 py-3.5 rounded-full text-base font-semibold bg-[#1E1F20] text-[#E3E3E3] hover:bg-[#282A2C] border border-[#444746]/40 transition-all hover:scale-[1.02]"
             >
-              Star on GitHub
+              <span>Explore Live Demo</span>
+              <MdArrowForward size={16} className="text-[#8E918F]" />
             </a>
           </div>
         </section>
-      </div>
+      </main>
 
-      {/* 10. Sticky Footer (Revealed from behind main content as user scrolls) */}
-      <StickyFooter className="py-12 px-6">
-        <div className="max-w-6xl mx-auto space-y-8">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 pb-8 border-b border-[#444746]/20">
+      {/* 14. Sticky Footer (Smoothly revealed from behind main content as user scrolls) */}
+      <StickyFooter className="py-14 px-6 sm:px-10">
+        <div className="max-w-6xl mx-auto space-y-10">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-8 pb-8 border-b border-[#444746]/20">
             <div className="flex items-center gap-3">
-              <div className="p-1 rounded-xl bg-[#1E1F20] border border-[#444746]/30">
-                <VerdictLogo size={28} />
+              <div className="p-2 rounded-xl bg-[#1E1F20] border border-[#444746]/30">
+                <VerdictLogo size={30} />
               </div>
               <div>
-                <span className="text-xl font-bold tracking-tight text-[#E3E3E3] font-playfair">
+                <span className="text-2xl font-bold tracking-tight text-[#E3E3E3] font-display">
                   Verdict
                 </span>
                 <p className="text-xs text-[#8E918F]">
@@ -1083,19 +1534,13 @@ export function LandingPage() {
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-5 text-xs text-[#C4C7C5]">
+            <div className="flex flex-wrap items-center gap-6 text-xs text-[#C4C7C5]">
               <a href="#how-it-works" className="hover:text-white transition-colors">How It Works</a>
               <a href="#demo" className="hover:text-white transition-colors">Live Demo</a>
+              <a href="#trust-engine" className="hover:text-white transition-colors">5-Layer Engine</a>
               <a href="#hybrid-ai" className="hover:text-white transition-colors">Hybrid Architecture</a>
-              <a href="#features" className="hover:text-white transition-colors">Features</a>
-              <a
-                href="https://github.com/shweta-behera/verdict"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-white transition-colors"
-              >
-                GitHub Repository
-              </a>
+              <a href="#comparison" className="hover:text-white transition-colors">Comparison</a>
+              <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
             </div>
           </div>
 

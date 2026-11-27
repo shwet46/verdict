@@ -1,10 +1,16 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300..700;1,300..700&family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import "tailwindcss";
 @import "@verdict/ui/tokens.css";
 
 :root {
+  --v-font-display: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --v-font-cormorant: "Cormorant Garamond", Georgia, "Times New Roman", serif;
-  --v-font-sans: "Google Sans", "Google Sans Text", "Inter", "Roboto", system-ui, sans-serif;
+  --v-font-sans: "Plus Jakarta Sans", "Inter", "Google Sans", "Google Sans Text", system-ui, -apple-system, sans-serif;
+  --v-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+.font-display {
+  font-family: var(--v-font-display);
 }
 
 .font-cormorant {
@@ -13,16 +19,19 @@
 
 /* Compatibility alias for existing serif utility usage */
 .font-playfair {
-  font-family: var(--v-font-cormorant);
+  font-family: var(--v-font-display);
 }
 
-/* Fallback aliases */
 .font-instrument-serif {
-  font-family: var(--v-font-cormorant);
+  font-family: var(--v-font-display);
 }
 
-.font-instrument-sans {
+.font-sans-clean {
   font-family: var(--v-font-sans);
+}
+
+.font-mono-code {
+  font-family: var(--v-font-mono);
 }
 
 /* Shimmer animation */
