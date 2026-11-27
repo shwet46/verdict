@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "AI shopping verification chatbot - #BuildHybridAI 2026",
+  "description": "Authoritative AI shopping verification platform combining on-device and cloud intelligence",
   "license": "Apache-2.0",
   "scripts": {
     "dev": "vite",
