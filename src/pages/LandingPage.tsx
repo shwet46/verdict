@@ -334,7 +334,7 @@ const FAQ_ITEMS = [
   {
     question: 'Why does Verdict refuse affiliate links and store commissions?',
     answer:
-      'Traditional shopping comparison and review websites are monetized via Amazon Associates or retail affiliate links, which pay commissions only when you purchase. This creates a systemic bias toward praising products. Verdict is completely open-source (Apache-2.0) and never accepts affiliate kickbacks, ensuring "Skip" verdicts are issued without financial penalty.',
+      'Many comparison sites earn a commission when you buy, giving them a reason to favor products that sell. Verdict takes no affiliate commissions, so a clear "Skip" is just as valuable as a "Buy."',
   },
   {
     question: 'How are Reddit and community discussions grounded?',
@@ -397,9 +397,7 @@ export function LandingPage() {
             className="flex items-center gap-2.5 cursor-pointer group"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           >
-            <div className="p-1.5 rounded-xl bg-[#1E1F20] border border-[#444746]/30 group-hover:border-[#4285F4]/50 transition-colors shadow-sm">
-              <VerdictLogo size={26} />
-            </div>
+            <VerdictLogo size={26} />
             <div className="flex flex-col">
               <span className="text-xl sm:text-2xl font-bold tracking-tight gradient-text font-display">
                 Verdict
@@ -1493,7 +1491,7 @@ export function LandingPage() {
           </h2>
 
           <p className="text-sm sm:text-base text-[#C4C7C5] max-w-xl mx-auto leading-relaxed">
-            Free and open-source under Apache-2.0. No paywalls, zero affiliate bias, no sponsored placements.
+            Compare products by what matters to you, with evidence-backed Buy, Maybe, or Skip guidance and no sponsored placements.
           </p>
 
           <div className="pt-2 flex flex-wrap items-center justify-center gap-3.5">
@@ -1521,9 +1519,7 @@ export function LandingPage() {
         <div className="max-w-6xl mx-auto space-y-10">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-8 pb-8 border-b border-[#444746]/20">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-[#1E1F20] border border-[#444746]/30">
-                <VerdictLogo size={30} />
-              </div>
+              <VerdictLogo size={30} />
               <div>
                 <span className="text-2xl font-bold tracking-tight text-[#E3E3E3] font-display">
                   Verdict
@@ -1546,7 +1542,7 @@ export function LandingPage() {
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#8E918F]">
             <div className="flex items-center gap-2">
-              <span>Apache-2.0 License • Open Source • </span>
+              <span>Independent product research • </span>
               <ScrambleIn text="VERDICT_HYBRID_CORE_READY" scrambleSpeed={40} className="text-[#8AB4F8]" />
             </div>
 

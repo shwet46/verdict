@@ -1,3 +1,5 @@
+![Verdict - Don't just shop, get the verdict.](asset/readme1.png)
+
 # Verdict: AI Shopping Verification Platform
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
@@ -8,6 +10,10 @@
 
 > **Don't just shop. Get the verdict.**  
 > Verdict is an authoritative, privacy-first shopping verification platform engineered to protect consumers from misleading marketing, sponsored reviews, hidden product defects, and buyer's remorse. By unifying **on-device edge intelligence (Chrome Gemini Nano)** with **cloud-scale reasoning and real-time search grounding (Gemini Flash + Google Search)**, Verdict audits technical specifications, verifies merchant pricing, analyzes authentic community discussions, and delivers decisive **Buy**, **Maybe**, or **Skip** verdicts with objective Trust Scores.
+
+---
+
+![app preview.](asset/readme2.png)
 
 ---
 
@@ -175,39 +181,6 @@ flowchart LR
 - Instant, flicker-free reconciliation with Cloud Firestore when users authenticate with Google Sign-In.
 
 ---
-
-## Firebase Technology Stack & Tooling
-
-Verdict utilizes the complete Firebase ecosystem to deliver a secure, scalable, and responsive application:
-
-```
-┌────────────────────────────────────────────────────────────────────────────────────────┐
-│                              VERDICT FIREBASE INTEGRATIONS                             │
-├──────────────────────────┬─────────────────────────────────────────────────────────────┤
-│ Firebase Service         │ Implementation Role in Verdict                              │
-├──────────────────────────┼─────────────────────────────────────────────────────────────┤
-│ 🧠 Firebase AI Logic     │ Dual-engine SDK managing on-device Gemini Nano & cloud      │
-│   (firebase/ai)          │ Gemini Flash inference, structured schemas & search tools.  │
-├──────────────────────────┼─────────────────────────────────────────────────────────────┤
-│ 🛡️ Firebase App Check    │ Production reCAPTCHA v3 & REST debug token provider to     │
-│   (firebase/app-check)   │ prevent unauthorized model usage & API quota abuse.         │
-├──────────────────────────┼─────────────────────────────────────────────────────────────┤
-│ 🎛️ Firebase Remote Config│ Dynamic zero-downtime control over AI routing policies,     │
-│   (firebase/remote-config│ token thresholds, model versions, and trending categories.  │
-├──────────────────────────┼─────────────────────────────────────────────────────────────┤
-│ 🗄️ Cloud Firestore      │ Real-time NoSQL database with offline persistence, snapshot │
-│   (firebase/firestore)   │ listeners, subcollections, and strict owner-based rules.    │
-├──────────────────────────┼─────────────────────────────────────────────────────────────┤
-│ 🔐 Firebase Auth         │ Frictionless Google OAuth & Anonymous authentication with   │
-│   (firebase/auth)        │ automatic guest-to-user session migration.                  │
-├──────────────────────────┼─────────────────────────────────────────────────────────────┤
-│ ⚡ Cloud Functions v2    │ Serverless TypeScript microservices for scheduled trending  │
-│   (firebase-functions/v2)│ curation, Reddit community crawling, and watchlist alerts.  │
-├──────────────────────────┼─────────────────────────────────────────────────────────────┤
-│ 🚀 Firebase Hosting      │ Global edge CDN serving optimized Vite React 19 SPA bundles │
-│   (firebase.json)        │ with automatic rewrite rules and cache headers.             │
-└──────────────────────────┴─────────────────────────────────────────────────────────────┘
-```
 
 ### 1. Firebase AI Logic (`firebase/ai`)
 The core reasoning engine of Verdict is built directly on the official Firebase AI Logic SDK (`firebase/ai`), leveraging its native support for hybrid on-device and cloud model execution:
