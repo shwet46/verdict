@@ -72,8 +72,14 @@ const server = http.createServer(async (req, res) => {
     const isHtml = ext === '.html';
     if (isHtml) {
       const runtimeEnv = {};
+      if (process.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY) {
+        runtimeEnv.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY = process.env.VITE_RECAPTCHA_ENTERPRISE_SITE_KEY;
+      }
       if (process.env.VITE_RECAPTCHA_SITE_KEY) {
         runtimeEnv.VITE_RECAPTCHA_SITE_KEY = process.env.VITE_RECAPTCHA_SITE_KEY;
+      }
+      if (process.env.VITE_RECAPTCHA_PROVIDER) {
+        runtimeEnv.VITE_RECAPTCHA_PROVIDER = process.env.VITE_RECAPTCHA_PROVIDER;
       }
       if (process.env.VITE_APPCHECK_DEBUG_TOKEN) {
         runtimeEnv.VITE_APPCHECK_DEBUG_TOKEN = process.env.VITE_APPCHECK_DEBUG_TOKEN;

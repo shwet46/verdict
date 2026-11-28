@@ -1,6 +1,7 @@
 import {
   initializeAppCheck,
   ReCaptchaV3Provider,
+  ReCaptchaEnterpriseProvider,
   CustomProvider,
   type AppCheck,
 } from 'firebase/app-check';
@@ -60,7 +61,11 @@ export function initAppCheck(): AppCheck | null {
   if (appCheck) return appCheck;
 
   try {
-    const siteKey = readEnv('VITE_RECAPTCHA_SITE_KEY')?.trim();
+    const enterpriseSiteKey = readEnv('VITE_RECAPTCHA_ENTERPRISE_SITE_KEY')?.trim();
+    const v3SiteKey = readEnv('VITE_RECAPTCHA_SITE_KEY')?.trim();
+    const providerMode = readEnv('VITE_RECAPTCHA_PROVIDER')?.trim().toLowerCase();
+    const siteKey = enterpriseSiteKey || v3SiteKey;
+    const useEnterprise = Boolean(enterpriseSiteKey || providerMode === 'enterprise');
     const debugToken = readDebugToken()?.trim();
     const hasRealDebugToken = Boolean(debugToken && debugToken !== 'true' && debugToken !== 'false');
 
@@ -93,7 +98,9 @@ export function initAppCheck(): AppCheck | null {
           debugToken === 'true' ? true : debugToken;
       }
       appCheck = initializeAppCheck(getFirebaseApp(), {
-        provider: new ReCaptchaV3Provider(siteKey),
+        provider: useEnterprise
+          ? new ReCaptchaEnterpriseProvider(siteKey)
+          : new ReCaptchaV3Provider(siteKey),
         isTokenAutoRefreshEnabled: true,
       });
       return appCheck;
