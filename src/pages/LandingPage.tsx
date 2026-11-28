@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
-import { signInWithGoogle } from '@verdict/core';
+import { signInWithGoogle, formatAuthError } from '@verdict/core';
 import { useLenis } from '../hooks/useLenis';
 import {
   VerdictLogo,
@@ -360,6 +360,7 @@ export function LandingPage() {
   const [activeDemoIdx, setActiveDemoIdx] = useState(0);
   const [expandedClaims, setExpandedClaims] = useState(false);
   const [expandedFaqIdx, setExpandedFaqIdx] = useState<number | null>(0);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   // Initialize Lenis smooth scroll
   useLenis();
@@ -373,11 +374,17 @@ export function LandingPage() {
   }, []);
 
   const handleOpenApp = async () => {
+    setAuthError(null);
     if (!user) {
       try {
         await signInWithGoogle();
-      } catch (e) {
-        console.warn('Sign-in cancelled or failed:', e);
+      } catch (e: any) {
+        const code = e?.code as string | undefined;
+        if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+          setAuthError(formatAuthError(e));
+          console.warn('Sign-in failed:', e);
+          return;
+        }
       }
     }
     navigate('/app');
@@ -387,6 +394,31 @@ export function LandingPage() {
 
   return (
     <div className="relative min-h-screen text-[#E3E3E3] bg-[#131314] overflow-x-clip selection:bg-[#4285F4]/30 selection:text-white font-sans-clean">
+      {authError && (
+        <div className="fixed bottom-5 right-5 z-[100] max-w-md rounded-2xl border border-[#EA4335]/40 bg-[#1E1F20] p-4 shadow-2xl text-xs text-[#F28B82] space-y-2">
+          <div className="flex items-start justify-between gap-3">
+            <span className="font-semibold text-white">Google Sign-In Issue</span>
+            <button
+              type="button"
+              onClick={() => setAuthError(null)}
+              className="text-[#8E918F] hover:text-white cursor-pointer"
+            >
+              <MdClose size={16} />
+            </button>
+          </div>
+          <p className="leading-relaxed">{authError}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setAuthError(null);
+              navigate('/app');
+            }}
+            className="text-[#8AB4F8] hover:underline font-medium cursor-pointer"
+          >
+            Continue as Guest instead →
+          </button>
+        </div>
+      )}
       {/* SVG filter for organic fluid effects */}
       <GooeySvgFilter id="verdict-gooey" strength={10} />
 

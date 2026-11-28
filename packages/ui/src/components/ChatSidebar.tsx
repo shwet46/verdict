@@ -12,6 +12,7 @@ import {
   MdCheck,
   MdClose,
   MdLogout,
+  MdLogin,
   MdChatBubbleOutline,
 } from 'react-icons/md';
 import { VerdictLogo } from './VerdictLogo';
@@ -32,6 +33,7 @@ interface ChatSidebarProps {
     email?: string | null;
     photoURL?: string | null;
   } | null;
+  onSignIn?: () => void;
   onSignOut?: () => void;
   onToggleHybrid?: () => void;
   isHybridOnline?: boolean;
@@ -47,6 +49,7 @@ export function ChatSidebar({
   onNavigate,
   currentRoute = '/app',
   user,
+  onSignIn,
   onSignOut,
   onToggleHybrid,
   isHybridOnline = true,
@@ -124,10 +127,9 @@ export function ChatSidebar({
     };
   }, [resizing]);
 
-  // User display values matching Gemini reference screenshot
-  const userName = user?.displayName || 'Shweta';
-  const userEmail = user?.email || 'shwetabehera444@gmail.com';
-  const initial = userName.charAt(0).toUpperCase() || 'S';
+  const userName = user?.displayName || 'Guest';
+  const userEmail = user?.email || 'Not signed in';
+  const initial = userName.charAt(0).toUpperCase() || 'G';
 
   const workspaceNavItems = [
     { label: 'Boards', icon: MdGridView, route: '/app/boards' },
@@ -450,7 +452,7 @@ export function ChatSidebar({
                   {userEmail}
                 </div>
               </div>
-              {onSignOut ? (
+              {user && onSignOut ? (
                 <button
                   type="button"
                   onClick={onSignOut}
@@ -460,13 +462,23 @@ export function ChatSidebar({
                 >
                   <MdLogout size={16} />
                 </button>
+              ) : !user && onSignIn ? (
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  className="flex h-8 w-8 items-center justify-center justify-self-end rounded-lg border border-transparent text-[#8AB4F8] transition-colors hover:border-[#3C4043] hover:bg-[#282A2C] hover:text-white"
+                  title="Sign in with Google"
+                  aria-label="Sign in with Google"
+                >
+                  <MdLogin size={16} />
+                </button>
               ) : (
                 <div />
               )}
             </div>
           </>
         ) : (
-          /* Collapsed Bottom: Clean Centered Avatar and Sign-out */
+          /* Collapsed Bottom: Clean Centered Avatar and Sign-in/Sign-out */
           <div className="flex flex-col items-center gap-2">
             <div
               className="w-9 h-9 rounded-full bg-[#7C4DFF] text-white flex items-center justify-center font-medium text-xs cursor-pointer hover:ring-2 hover:ring-[#4285F4]/40 transition-all shadow"
@@ -475,7 +487,7 @@ export function ChatSidebar({
               {initial}
             </div>
 
-            {onSignOut && (
+            {user && onSignOut ? (
               <button
                 type="button"
                 onClick={onSignOut}
@@ -484,7 +496,16 @@ export function ChatSidebar({
               >
                 <MdLogout size={17} />
               </button>
-            )}
+            ) : !user && onSignIn ? (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="flex h-9 w-9 items-center justify-center rounded-xl text-[#8AB4F8] transition-colors hover:bg-[#1E1F20] hover:text-white"
+                title="Sign in with Google"
+              >
+                <MdLogin size={17} />
+              </button>
+            ) : null}
           </div>
         )}
       </div>

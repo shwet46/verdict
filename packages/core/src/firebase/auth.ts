@@ -1,6 +1,8 @@
 import {
   getAuth,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signInWithCredential,
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -19,10 +21,42 @@ export function getFirebaseAuth(): Auth {
   return auth;
 }
 
-export async function signInWithGoogle(): Promise<User> {
+export async function signInWithGoogle(): Promise<User | null> {
   const provider = new GoogleAuthProvider();
-  const result = await signInWithPopup(getFirebaseAuth(), provider);
-  return result.user;
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const fbAuth = getFirebaseAuth();
+
+  try {
+    const result = await signInWithPopup(fbAuth, provider);
+    return result.user;
+  } catch (err: any) {
+    if (err?.code === 'auth/popup-blocked') {
+      await signInWithRedirect(fbAuth, provider);
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function resolveAuthRedirect(): Promise<User | null> {
+  const result = await getRedirectResult(getFirebaseAuth());
+  return result?.user ?? null;
+}
+
+export function formatAuthError(err: unknown): string {
+  const code = (err as any)?.code as string | undefined;
+  const domain = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+
+  if (code === 'auth/unauthorized-domain') {
+    return `Domain "${domain}" is not authorized for Google Sign-In. Add it in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+  }
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Google Sign-In was cancelled.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'Google Sign-In is not enabled in Firebase Console -> Authentication -> Sign-in method.';
+  }
+  return err instanceof Error ? err.message : 'Google Sign-In failed. Please try again.';
 }
 
 export async function signInWithGoogleCredential(idToken: string): Promise<User> {

@@ -10,7 +10,9 @@ import {
   deleteLocalChat,
   updateLocalChatTitle,
   syncLocalChatsToFirestore,
+  signInWithGoogle,
   signOut,
+  formatAuthError,
   userDoc,
   getDoc,
   setDoc,
@@ -33,6 +35,7 @@ export function AppShell() {
   const [chats, setChats] = useState<Chat[]>(() => getLocalChats());
   const [isHybridOnline, setIsHybridOnline] = useState(true);
   const [showPreferencesModal, setShowPreferencesModal] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   const chatMatch = location.pathname.match(/\/app\/chat\/([^/]+)/);
   const activeChatId = chatMatch ? chatMatch[1] : undefined;
@@ -182,6 +185,17 @@ export function AppShell() {
     navigate(route);
   };
 
+  const handleSignIn = async () => {
+    setAuthError(null);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const msg = formatAuthError(err);
+      setAuthError(msg);
+      console.warn('Sign in failed:', err);
+    }
+  };
+
   const handleSignOut = async () => {
     try {
       await signOut();
@@ -207,12 +221,25 @@ export function AppShell() {
         onNavigate={handleNavigate}
         currentRoute={location.pathname}
         user={user}
+        onSignIn={handleSignIn}
         onSignOut={handleSignOut}
         onToggleHybrid={handleToggleHybrid}
         isHybridOnline={isHybridOnline}
       />
 
-      <main className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-[#131314]">
+      <main className="relative flex-1 flex flex-col min-w-0 h-screen overflow-hidden bg-[#131314]">
+        {authError && (
+          <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-[#EA4335]/40 bg-[#EA4335]/10 px-4 py-2.5 text-xs text-[#F28B82]">
+            <span>{authError}</span>
+            <button
+              type="button"
+              onClick={() => setAuthError(null)}
+              className="shrink-0 text-[#F28B82] hover:text-white cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
         <Routes>
           <Route path="/" element={<NewChatPage />} />
           <Route path="/chat/:id" element={<ChatPage />} />

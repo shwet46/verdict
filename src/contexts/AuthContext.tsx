@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthChange, type User } from '@verdict/core';
+import { onAuthChange, resolveAuthRedirect, type User } from '@verdict/core';
 
 interface AuthContextValue {
   user: User | null;
@@ -13,6 +13,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    resolveAuthRedirect().catch((err) => {
+      console.warn('Auth redirect result error:', err);
+    });
     const unsubscribe = onAuthChange((u) => {
       setUser(u);
       setLoading(false);

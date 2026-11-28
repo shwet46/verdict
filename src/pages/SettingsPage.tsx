@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router';
 import { useAuth } from '../contexts/AuthContext';
 import { ConfirmModal } from '@verdict/ui';
 import {
+  signInWithGoogle,
   signOut,
+  formatAuthError,
   userDoc,
   getDoc,
   updateDoc,
@@ -484,9 +486,22 @@ export function SettingsPage() {
                   <span className="text-[11px] text-[#8E918F] bg-[#131314] px-2.5 py-1 rounded-full border border-[#282A2C]">
                     {user ? 'Google Authenticated' : 'Guest Session'}
                   </span>
+                  {!user && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        signInWithGoogle().catch((err) => {
+                          alert(formatAuthError(err));
+                        });
+                      }}
+                      className="text-xs font-medium text-[#8AB4F8] hover:text-white bg-[#8AB4F8]/10 hover:bg-[#8AB4F8]/20 px-3 py-1 rounded-full border border-[#8AB4F8]/30 transition-colors cursor-pointer"
+                    >
+                      Sign in with Google
+                    </button>
+                  )}
                 </div>
                 <div className="text-xs text-[#8E918F]">
-                  {user?.email || 'shwetabehera444@gmail.com'}
+                  {user?.email || 'Not signed in (Guest session)'}
                 </div>
               </div>
             </div>

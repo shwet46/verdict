@@ -24,7 +24,8 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
-      <Route path="/pitch" element={<PitchPage />} />
+      <Route path="/showcase" element={<PitchPage />} />
+      <Route path="/pitch" element={<Navigate to="/showcase" replace />} />
       <Route
         path="/onboarding"
         element={<OnboardingPage />}
