@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "start": "node server.mjs",
     "preview": "vite preview",
     "build:functions": "pnpm --filter @verdict/functions build",
     "typecheck": "tsc --noEmit && pnpm --filter @verdict/functions typecheck && pnpm --filter @verdict/core typecheck && pnpm --filter @verdict/ui typecheck",
