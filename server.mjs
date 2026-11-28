@@ -66,10 +66,24 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
-    const data = await fs.readFile(filePath);
+    let data = await fs.readFile(filePath);
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
     const isHtml = ext === '.html';
+    if (isHtml) {
+      const runtimeEnv = {};
+      if (process.env.VITE_RECAPTCHA_SITE_KEY) {
+        runtimeEnv.VITE_RECAPTCHA_SITE_KEY = process.env.VITE_RECAPTCHA_SITE_KEY;
+      }
+      if (process.env.VITE_APPCHECK_DEBUG_TOKEN) {
+        runtimeEnv.VITE_APPCHECK_DEBUG_TOKEN = process.env.VITE_APPCHECK_DEBUG_TOKEN;
+      }
+      if (Object.keys(runtimeEnv).length > 0) {
+        const html = data.toString('utf8');
+        const script = `<script>window.__VERDICT_ENV__=${JSON.stringify(runtimeEnv).replace(/</g, '\\u003c')};</script>`;
+        data = Buffer.from(html.replace('</head>', `${script}</head>`), 'utf8');
+      }
+    }
     res.writeHead(200, {
       'Content-Type': contentType,
       'Cache-Control': isHtml ? 'no-cache' : 'public, max-age=31536000, immutable',

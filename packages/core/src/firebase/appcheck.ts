@@ -12,7 +12,8 @@ let appCheck: AppCheck | null = null;
 function readEnv(key: string): string | undefined {
   const metaEnv = typeof import.meta !== 'undefined' ? (import.meta as any).env : undefined;
   const proc = typeof globalThis !== 'undefined' ? (globalThis as any).process : undefined;
-  return metaEnv?.[key] || proc?.env?.[key] || undefined;
+  const runtimeEnv = typeof globalThis !== 'undefined' ? (globalThis as any).__VERDICT_ENV__ : undefined;
+  return metaEnv?.[key] || runtimeEnv?.[key] || proc?.env?.[key] || undefined;
 }
 
 function readDebugToken(): string | undefined {

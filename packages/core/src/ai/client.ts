@@ -154,8 +154,8 @@ export function formatAIError(err: unknown): {
   if (lower.includes('401') || lower.includes('app check') || lower.includes('unauthenticated')) {
     return {
       code: 'APP_CHECK_INVALID',
-      userMessage: 'Firebase App Check rejected the AI request.',
-      setupHint: 'Register your App Check debug token (VITE_APPCHECK_DEBUG_TOKEN) or reCAPTCHA provider in Firebase Console -> App Check -> Apps.',
+      userMessage: `Firebase App Check rejected the AI request. (${msg})`,
+      setupHint: 'Set VITE_RECAPTCHA_SITE_KEY (reCAPTCHA v3) or register your App Check debug token in Firebase Console -> App Check -> Apps.',
     };
   }
 
