@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Routes, Route, Navigate } from 'react-router';
 import { initAppCheck, initRemoteConfig } from '@verdict/core';
 import { LandingPage } from './pages/LandingPage';
+import { PitchPage } from './pages/PitchPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { AppShell } from './pages/AppShell';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -23,6 +24,7 @@ function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/pitch" element={<PitchPage />} />
       <Route
         path="/onboarding"
         element={<OnboardingPage />}

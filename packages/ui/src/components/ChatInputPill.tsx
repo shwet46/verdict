@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import {
   MdAddPhotoAlternate,
   MdSend,
@@ -7,8 +7,53 @@ import {
   MdMemory,
   MdCloudQueue,
   MdClose,
+  MdMic,
 } from 'react-icons/md';
 import type { RoutingPreference } from '@verdict/core';
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  length: number;
+  [index: number]: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  results: {
+    length: number;
+    [index: number]: SpeechRecognitionResultLike;
+  };
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+
+interface SpeechRecognitionInstance {
+  continuous: boolean;
+  interimResults: boolean;
+  lang: string;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+function getSpeechRecognitionConstructor(): SpeechRecognitionConstructor | null {
+  if (typeof window === 'undefined') return null;
+  const win = window as unknown as {
+    SpeechRecognition?: SpeechRecognitionConstructor;
+    webkitSpeechRecognition?: SpeechRecognitionConstructor;
+  };
+  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
+}
 
 interface ChatInputPillProps {
   onSendMessage: (
@@ -43,9 +88,106 @@ export function ChatInputPill({
     name: string;
   } | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [isSpeechSupported, setIsSpeechSupported] = useState(true);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const baseTextRef = useRef('');
+
+  useEffect(() => {
+    setIsSpeechSupported(getSpeechRecognitionConstructor() !== null);
+    return () => {
+      recognitionRef.current?.abort();
+      recognitionRef.current = null;
+    };
+  }, []);
+
+  const stopVoiceInput = useCallback(() => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+    }
+    setIsListening(false);
+  }, []);
+
+  useEffect(() => {
+    if (disabled && isListening) {
+      stopVoiceInput();
+    }
+  }, [disabled, isListening, stopVoiceInput]);
+
+  const toggleVoiceInput = () => {
+    if (disabled || isLoading) return;
+
+    if (isListening) {
+      stopVoiceInput();
+      return;
+    }
+
+    const SpeechRecognitionCtor = getSpeechRecognitionConstructor();
+    if (!SpeechRecognitionCtor) {
+      setIsSpeechSupported(false);
+      setVoiceError('Voice input is not supported in this browser.');
+      return;
+    }
+
+    setVoiceError(null);
+    baseTextRef.current = text;
+
+    const recognition = new SpeechRecognitionCtor();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang =
+      (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
+
+    recognition.onresult = (event) => {
+      let transcript = '';
+      for (let i = 0; i < event.results.length; i += 1) {
+        transcript += event.results[i][0]?.transcript ?? '';
+      }
+      const trimmedTranscript = transcript.trimStart();
+      const base = baseTextRef.current;
+      const needsSpace =
+        base.length > 0 && !/\s$/.test(base) && trimmedTranscript.length > 0;
+      setText(`${base}${needsSpace ? ' ' : ''}${trimmedTranscript}`);
+    };
+
+    recognition.onerror = (event) => {
+      if (event.error === 'aborted') return;
+      const errorMessages: Record<string, string> = {
+        'not-allowed': 'Microphone permission was denied.',
+        'service-not-allowed': 'Microphone access is not allowed.',
+        'audio-capture': 'No microphone was found.',
+        network: 'Network error during voice recognition.',
+      };
+      if (event.error !== 'no-speech') {
+        setVoiceError(
+          errorMessages[event.error] ?? 'Could not capture voice input.',
+        );
+      }
+      recognitionRef.current = null;
+      setIsListening(false);
+    };
+
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setIsListening(false);
+      textareaRef.current?.focus();
+    };
+
+    try {
+      recognitionRef.current = recognition;
+      recognition.start();
+      setIsListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setIsListening(false);
+      setVoiceError('Could not start voice input.');
+    }
+  };
 
   // Auto-resize textarea height as user types
   useEffect(() => {
@@ -148,6 +290,10 @@ export function ChatInputPill({
   const handleSend = () => {
     if ((!text.trim() && !imagePreview) || isLoading || disabled) return;
 
+    if (isListening) {
+      stopVoiceInput();
+    }
+
     onSendMessage(
       text.trim(),
       imagePreview
@@ -222,12 +368,30 @@ export function ChatInputPill({
 
         {/* Main Textarea */}
         <div className="px-4 pb-1 pt-2.5 sm:px-5">
+          {voiceError && (
+            <div className="mb-1.5 flex items-center justify-between gap-2 rounded-lg bg-[#EA4335]/10 px-2.5 py-1 text-xs text-[#F28B82]">
+              <span>{voiceError}</span>
+              <button
+                type="button"
+                onClick={() => setVoiceError(null)}
+                className="text-[#F28B82]/80 hover:text-[#F28B82] cursor-pointer"
+                aria-label="Dismiss voice error"
+              >
+                <MdClose size={14} />
+              </button>
+            </div>
+          )}
           <textarea
             ref={textareaRef}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              if (voiceError) setVoiceError(null);
+              setText(e.target.value);
+            }}
             onKeyDown={handleKeyDown}
-            placeholder={placeholder}
+            placeholder={
+              isListening ? 'Listening... speak your query' : placeholder
+            }
             rows={1}
             disabled={disabled}
             className="chat-input-textarea block min-h-[40px] max-h-40 w-full resize-none overflow-y-auto border-0 bg-transparent py-1.5 text-sm leading-6 text-[#E3E3E3] outline-none placeholder:text-[#8E918F]"
@@ -305,31 +469,57 @@ export function ChatInputPill({
             </button>
           </div>
 
-          {/* Right: Circular Send / Stop Button */}
-          {isLoading ? (
+          {/* Right: Voice Input + Circular Send / Stop Button */}
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
-              onClick={onStop}
-              className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-[#EA4335]/20 text-[#EA4335] hover:bg-[#EA4335]/30 transition-colors cursor-pointer"
-              title="Stop generation"
-            >
-              <MdStopCircle size={20} />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleSend}
-              disabled={!hasContent || disabled}
-              className={`flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition-all duration-150 cursor-pointer ${
-                hasContent && !disabled
-                  ? 'bg-[#333537] text-white hover:bg-[#3C4043] shadow active:scale-95'
-                  : 'bg-[#282A2C] text-[#8E918F]/50 hover:text-[#8E918F]'
+              onClick={toggleVoiceInput}
+              disabled={disabled || isLoading || !isSpeechSupported}
+              aria-label={isListening ? 'Stop voice input' : 'Start voice input'}
+              aria-pressed={isListening}
+              title={
+                !isSpeechSupported
+                  ? 'Voice input is not supported in this browser'
+                  : isListening
+                    ? 'Stop voice input'
+                    : 'Voice input'
+              }
+              className={`flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition-all duration-150 ${
+                disabled || isLoading || !isSpeechSupported
+                  ? 'bg-[#282A2C] text-[#8E918F]/40 cursor-not-allowed'
+                  : isListening
+                    ? 'bg-[#EA4335]/20 text-[#EA4335] ring-2 ring-[#EA4335]/40 animate-pulse cursor-pointer'
+                    : 'bg-[#282A2C] text-[#C4C7C5] hover:bg-[#333537] hover:text-[#E3E3E3] cursor-pointer'
               }`}
-              title="Send message"
             >
-              <MdSend size={17} />
+              <MdMic size={18} />
             </button>
-          )}
+
+            {isLoading ? (
+              <button
+                type="button"
+                onClick={onStop}
+                className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full bg-[#EA4335]/20 text-[#EA4335] hover:bg-[#EA4335]/30 transition-colors cursor-pointer"
+                title="Stop generation"
+              >
+                <MdStopCircle size={20} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSend}
+                disabled={!hasContent || disabled}
+                className={`flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-full transition-all duration-150 cursor-pointer ${
+                  hasContent && !disabled
+                    ? 'bg-[#333537] text-white hover:bg-[#3C4043] shadow active:scale-95'
+                    : 'bg-[#282A2C] text-[#8E918F]/50 hover:text-[#8E918F]'
+                }`}
+                title="Send message"
+              >
+                <MdSend size={17} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

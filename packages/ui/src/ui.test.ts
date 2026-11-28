@@ -404,3 +404,17 @@ describe('MarkdownContent formatting and rendering', () => {
     expect(html).toContain('₹5,000');
   });
 });
+
+describe('ChatInputPill voice input button', () => {
+  it('renders voice input button with accessible label and title', () => {
+    const html = renderToStaticMarkup(
+      React.createElement(UI.ChatInputPill, {
+        onSendMessage: () => {},
+      }),
+    );
+
+    expect(html).toContain('aria-label="Start voice input"');
+    expect(html).toContain('title="Voice input"');
+    expect(html).toContain('title="Send message"');
+  });
+});
